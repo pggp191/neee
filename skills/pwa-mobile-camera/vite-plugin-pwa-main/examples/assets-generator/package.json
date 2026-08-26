@@ -1,0 +1,28 @@
+{
+  "name": "assets-generator",
+  "type": "module",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "dev:png": "PNG=true vite",
+    "build:png": "PNG=true vite build",
+    "preview:png": "PNG=true vite preview",
+    "dev:inline:svg": "INLINE_PWA_ASSETS=true vite",
+    "build:inline:svg": "INLINE_PWA_ASSETS=true vite build",
+    "preview:inline:svg": "INLINE_PWA_ASSETS=true vite preview",
+    "dev:inline:png": "INLINE_PWA_ASSETS=true PNG=true vite",
+    "build:inline:png": "INLINE_PWA_ASSETS=true PNG=true vite build",
+    "preview:inline:png": "INLINE_PWA_ASSETS=true PNG=true vite preview"
+  },
+  "devDependencies": {
+    "@vite-pwa/assets-generator": "^1.0.0",
+    "rimraf": "^5.0.5",
+    "typescript": "^5.3.3",
+    "vite": "^5.0.10",
+    "vite-plugin-pwa": "workspace:*",
+    "workbox-window": "^7.4.0"
+  }
+}

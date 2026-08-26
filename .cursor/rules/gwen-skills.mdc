@@ -1,0 +1,40 @@
+---
+description: When to load each Gwen Cursor skill. Raw skills/ templates never change the stack.
+alwaysApply: true
+---
+
+# Gwen skill routing
+
+Cursor-facing adapters: `.cursor/skills/*/SKILL.md`. Read the matching one **before**
+`skills/` (pointer stubs + vendor clones). `CLAUDE.md` still wins.
+
+| You are doing | Skill |
+| :--- | :--- |
+| Fastify routes, RBAC, outbox, env, webhooks | `claude-erp-backend` |
+| PWA pages, routing, clerk vs admin UI | `claude-erp-frontend` |
+| Ant Design props, tokens, demos (v5.16.2) | `antd` |
+| CameraScanner, vite-plugin-pwa | `pwa-mobile-camera` |
+| Browser / PWA click-through verification | `playwright-cli` |
+| Telegram cards, callbacks, magic links, DLQ | `telegram-hitl` |
+| Tom, Grey, whisper.cpp, weak-AI cascade | `gwen-grounding` |
+| New module, refactor, layer split | `code-architect-pro` |
+| Drizzle schema, migrations, state machines | `db-workflow-master` |
+| GST, GSTIN, HSN, INR, FY, Tally XML | `indian-compliance` |
+| Tests, fixtures, coverage | `testing-strategy` |
+| UI layout, UX audit, accessibility | `ui-ux-design` |
+| Docker, PM2, NSSM, Cloudflare, backups | `deploy-production` |
+| OWASP, BOLA, auth, uploads, SSRF | `audit-security` |
+| REST naming, status codes, payloads | `audit-api-quality` |
+| God files, coupling, agent boundaries | `audit-code-architecture` |
+| Indexes, N+1, pgvector, readonly role | `audit-db-health` |
+| Latency, VRAM swaps, image size | `audit-performance` |
+| Stark, OCR, sharp, PDF / xlsx / csv intake | `document-vision-ocr` |
+| Ollama tags, Modelfiles, W8 Python boundary | `local-llm-ollama-ops` |
+| Gwen hops, BullMQ P1/P2, no agent-squad | `multi-agent-orchestrator` |
+| Stacy, WhatsApp, QR, contact_policies | `whatsapp-socket-automation` |
+
+Never install `agent-squad`, FastAPI, Prisma, grammY, tesseract-as-invoice-OCR, `ollama-python`,
+`pdfplumber`, `pypdf`, or `openpyxl` into the Fastify runtime. Do not run `antd setup --client cursor`.
+Never `pnpm add` from `skills/**` clones; workspace packages are `packages/*` only (`File 02.md`).
+Missing GSTIN is `UNKNOWN` + HITL, not intra-state. GST rate comes from the line, never `const GST = 0.18`.
+Approve never posts to Tally.

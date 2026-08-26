@@ -1,0 +1,34 @@
+node_modules/
+dist/
+build/
+.turbo/
+*.tsbuildinfo
+
+.env
+.env.*
+!.env.example
+
+# Scanned documents and database dumps. These contain real invoice data and
+# real ledger balances - they must never reach a remote.
+uploads/
+backups/
+exports/
+logs/
+*.pgc
+# Dump artifacts only. Never ignore infra/sql or infra/init-db.
+*.sql.gz
+
+# Model artifacts. Large binaries, reproducible from data/ + scripts/.
+adapters/
+*.gguf
+*.safetensors
+
+# Training corpus, WhatsApp auth state, golden set. Not infra SQL.
+data/
+
+.venv/
+__pycache__/
+*.pyc
+
+.DS_Store
+Thumbs.db

@@ -1,0 +1,23 @@
+# Offline QLoRA training dependencies for Gwen agent distillation.
+# Install into an isolated venv — these are NOT runtime dependencies.
+#
+#   python -m venv .venv
+#   .\.venv\Scripts\Activate.ps1
+#   pip install -r scripts/requirements-training.txt
+#
+# torch must match your CUDA build. On Windows + CUDA 12.1:
+#   pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cu121
+
+torch==2.5.1
+transformers==4.46.3
+peft==0.13.2
+bitsandbytes==0.44.1
+accelerate==1.1.1
+datasets==3.1.0
+psycopg2-binary==2.9.10
+sentencepiece==0.2.0
+requests==2.32.3
+
+# Vision (Stark) distillation only
+qwen-vl-utils==0.0.8
+torchvision==0.20.1

@@ -1,0 +1,32 @@
+{
+  "npm.packageManager": "pnpm",
+  "npm.autoDetect": "off",
+  "npm.exclude": "**/skills/**",
+  "task.autoDetect": "off",
+  "files.watcherExclude": {
+    "**/skills/**/*-master/**": true,
+    "**/skills/**/sharp-main/**": true,
+    "**/skills/**/vite-plugin-pwa-main/**": true,
+    "**/skills/**/ollama-main/**": true,
+    "**/skills/**/ollama-js-main/**": true,
+    "**/skills/**/bullmq-master/**": true,
+    "**/skills/**/Baileys-master/**": true,
+    "**/adapters/**": true,
+    "**/data/**": true,
+    "**/uploads/**": true,
+    "**/exports/**": true,
+    "**/logs/**": true,
+    "**/node_modules/**": true,
+    "**/dist/**": true
+  },
+  "search.exclude": {
+    "**/skills/**/*-master/**": true,
+    "**/skills/**/sharp-main/**": true,
+    "**/skills/**/vite-plugin-pwa-main/**": true,
+    "**/skills/**/ollama-main/**": true,
+    "**/skills/**/ollama-js-main/**": true,
+    "**/skills/**/bullmq-master/**": true,
+    "**/node_modules": true,
+    "**/dist": true
+  }
+}

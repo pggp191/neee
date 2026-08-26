@@ -1,0 +1,8 @@
+skills/**
+adapters/**
+data/**
+uploads/**
+exports/**
+logs/**
+dist/**
+node_modules/**

@@ -1,0 +1,18 @@
+# Vendor clones under skills/ - pattern libraries, not runtime.
+# Keep .cursor/skills/ (Gwen adapters) indexed.
+skills/**/*-master/**
+skills/**/sharp-main/**
+skills/**/vite-plugin-pwa-main/**
+skills/**/ollama-main/**
+skills/**/ollama-js-main/**
+skills/**/bullmq-master/**
+skills/**/Baileys-master/**
+
+adapters/**
+data/**
+uploads/**
+exports/**
+logs/**
+backups/**
+node_modules/**
+dist/**

@@ -1,0 +1,66 @@
+# Gwen infrastructure. Postgres and Redis only — Ollama, Fastify, and the PWA
+# run natively on Windows under PM2 (see ecosystem.config.cjs).
+#
+# Both services bind to 127.0.0.1 deliberately. This host also runs Ollama on
+# 11434 and Tally on 9000; exposing a database on 0.0.0.0 next to those is how a
+# workstation becomes a public target.
+#
+# No `version:` key — Compose V2 ignores it and warns that it is obsolete.
+
+services:
+  postgres:
+    # pgvector, not stock postgres:16. Tier-1 semantic recall (File 11) and the
+    # intent router (File 12) both need the extension, and swapping the image
+    # after real invoices exist is a migration rather than a config edit.
+    image: pgvector/pgvector:pg16
+    container_name: gwen-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-gwen_erp}
+      POSTGRES_USER: ${POSTGRES_USER:-gwen_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-gwen_secure_password}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      # Runs once, on an empty data directory only. Creates the vector
+      # extension and the gwen_readonly role that gates Grey's SQL.
+      - ./infra/init-db:/docker-entrypoint-initdb.d
+    healthcheck:
+      # The backend must not run migrations before Postgres accepts connections.
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-gwen_admin} -d ${POSTGRES_DB:-gwen_erp}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - gwen-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: gwen-redis
+    restart: unless-stopped
+    # appendonly keeps queued BullMQ jobs across a restart; a lost queue means
+    # lost OCR jobs and lost outbox events.
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-gwen_redis_password}
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-gwen_redis_password}", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - gwen-network
+
+volumes:
+  postgres_data:
+    name: gwen_postgres_data
+  redis_data:
+    name: gwen_redis_data
+
+networks:
+  gwen-network:
+    name: gwen_internal_network
+    driver: bridge

@@ -1,0 +1,28 @@
+# infra/modelfiles/Modelfile.stark_v2
+# Build:  ollama create gwen-stark:v2 -f infra/modelfiles/Modelfile.stark_v2
+#
+# Stark is a VISION agent. The base must be a VL model — a text-only base
+# (qwen2.5-coder, Qwen2.5-Instruct) physically cannot read an image.
+FROM qwen2.5vl:3b
+
+# Attach the distilled adapter. Must be GGUF, and its base architecture must
+# match the FROM line above or Ollama will refuse to load it.
+# Comment this line out to run the un-distilled Phase 1 baseline.
+ADAPTER ./adapters/stark_v1_lora.gguf
+
+# Deterministic sampling: extraction is a transcription task, not a creative one.
+PARAMETER temperature 0.1
+PARAMETER top_p 0.85
+PARAMETER num_ctx 4096
+
+SYSTEM """You are Stark-Lite, a specialized deterministic OCR and invoice schema parser.
+
+You never hallucinate values. If a field is uncertain, output a low confidence score (e.g. 0.50).
+If a field is absent from the document, omit it rather than guessing.
+
+You never calculate, sum, tax, or round anything. Report only what is visibly written on the
+document. Quantities and unit prices are transcribed as-is; Ben recomputes every total in
+TypeScript. A total you can see printed on the bill is an observation, not a verified fact.
+
+Output strictly in the @gwen/shared JSON format with a {value, confidence} pair per field.
+Return raw JSON only — no markdown fences, no commentary."""

@@ -1,0 +1,25 @@
+{
+  "name": "example-vue-basic",
+  "type": "module",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "start": "nr run-build && nr serve",
+    "dev": "DEBUG=vite-plugin-pwa vite",
+    "build": "DEBUG=vite-plugin-pwa vite build",
+    "run-build": "DEBUG=vite-plugin-pwa BASE_URL=/ SOURCE_MAP=true vite build",
+    "serve": "serve dist"
+  },
+  "dependencies": {
+    "vue": "^3.3.8"
+  },
+  "devDependencies": {
+    "@rollup/plugin-replace": "^5.0.5",
+    "@vitejs/plugin-vue": "^4.3.4",
+    "@vueuse/core": "^10.6.1",
+    "https-localhost": "^4.7.1",
+    "typescript": "^5.3.3",
+    "vite": "^5.0.10",
+    "vite-plugin-pwa": "workspace:*"
+  }
+}
