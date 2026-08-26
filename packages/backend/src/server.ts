@@ -5,7 +5,10 @@ import multipart from '@fastify/multipart';
 import staticPlugin from '@fastify/static';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { fileTypeFromBuffer } from 'file-type';
+import { enqueueGwenJob, redisConnection } from './queue/model_affinity.js';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import {
   ExportBatchRequestSchema,
@@ -18,13 +21,16 @@ import { invoices, modelTrainingDataset, outboxEvents } from './db/schema.js';
 import { requireInvoiceScope, requireRole } from './middleware/rbac.js';
 import { telegramWebhookRoutes } from './webhooks/telegram.js';
 import { BenVaultAgent } from './agents/ben_vault.js';
-import { redisConnection } from './queue/model_affinity.js';
 import { drainVoiceProcesses } from './agents/voice_whisper.js';
 
 export async function buildServer() {
   const fastify = Fastify({ logger: true });
 
-  await fastify.register(cors, { origin: env.CORS_ORIGIN.split(',') });
+  await fastify.register(cors, {
+    origin: env.CORS_ORIGIN.split(',').map((value) => value.trim()),
+    methods: ['GET', 'POST', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
+  });
   await fastify.register(jwt, { secret: env.JWT_SECRET });
   await fastify.register(multipart, {
     limits: { fileSize: env.MAX_FILE_SIZE_MB * 1024 * 1024 },
@@ -70,6 +76,45 @@ export async function buildServer() {
       unalertedDeadLetters: deadLetter.length,
     };
   });
+
+  fastify.post(
+    '/api/invoices/upload',
+    { preHandler: requireRole('admin', 'clerk') },
+    async (request, reply) => {
+      const claims = request.user as MagicLinkJwtPayload;
+      const file = await request.file();
+      if (!file) {
+        return reply.status(400).send({ error: 'Missing document file' });
+      }
+
+      const buffer = await file.toBuffer();
+      const detected = await fileTypeFromBuffer(buffer);
+      const mime = detected?.mime ?? 'application/octet-stream';
+      if (!mime.startsWith('image/')) {
+        return reply.status(415).send({
+          error: 'Only image uploads are accepted on this route. PDF/xlsx use the CPU ingest lane.',
+        });
+      }
+
+      const ext = detected?.ext ? `.${detected.ext}` : '';
+      const localName = `pwa_${Date.now()}_${randomUUID()}${ext}`;
+      const localSavePath = path.resolve(env.MEDIA_STORAGE_PATH, localName);
+      await mkdir(path.dirname(localSavePath), { recursive: true });
+      await writeFile(localSavePath, buffer);
+
+      const { jobId } = await enqueueGwenJob(
+        'document_ocr',
+        {
+          imagePath: localSavePath,
+          source: 'pwa',
+          createdByUserId: claims.sub,
+        },
+        { jobId: randomUUID() },
+      );
+
+      return reply.send({ status: 'queued', intakeJobId: jobId });
+    },
+  );
 
   fastify.get('/api/invoices', { preHandler: requireRole('admin', 'clerk') }, async (request) => {
     const claims = request.user as MagicLinkJwtPayload;
