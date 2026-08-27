@@ -1,0 +1,20 @@
+{
+  "name": "neee",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A minimalist full-stack notes board (Express API + Vite/React client).",
+  "workspaces": [
+    "server",
+    "client"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev:api": "npm run dev --workspace server",
+    "dev:web": "npm run dev --workspace client",
+    "build": "npm run build --workspace client",
+    "start:api": "npm run start --workspace server",
+    "test": "npm run test --workspace server"
+  }
+}
