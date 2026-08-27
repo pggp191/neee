@@ -3,11 +3,17 @@ import { TelegramAlertPayloadSchema, TelegramApprovalPayloadSchema } from '@gwen
 import { env } from '../config/env.js';
 import { db, queryClient } from '../db/client.js';
 import { auditLogs, invoices, outboxEvents, users } from '../db/schema.js';
-import { gwenQueue, startGwenQueueWorker } from '../queue/model_affinity.js';
+import { gwenP1Queue, startGwenQueueWorkers, migrateOutboxTickToP1 } from '../queue/model_affinity.js';
 import { StacyCommsAgent } from '../agents/stacy_comms.js';
 import { drainVoiceProcesses } from '../agents/voice_whisper.js';
-import { runW1ImageIntake } from '../ingest/w1_image.js';
-import { sendDirectTelegramAlert, sendTelegramMessage, escapeMarkdown } from '../telegram/bot_api.js';
+import { runW1Intake } from '../ingest/mime_router.js';
+import { sendTelegramMessage } from '../telegram/bot_api.js';
+import { assertJsonbObject } from '../utils/jsonb.js';
+import {
+  failPermanently,
+  isTerminalOutboxFailure,
+  retryUnalertedDeadLetters,
+} from './dead_letter.js';
 import {
   buildInvoiceApprovalKeyboard,
   buildInvoiceApprovalText,
@@ -16,11 +22,26 @@ import {
 async function dispatchTelegramApproval(raw: unknown): Promise<void> {
   const payload = TelegramApprovalPayloadSchema.parse(raw);
 
-  const [admin] = await db
+  const linked = await db
     .select({ id: users.id, role: users.role })
     .from(users)
-    .where(eq(users.role, 'admin'))
+    .where(
+      and(
+        eq(users.role, 'admin'),
+        eq(users.isActive, true),
+        sql`${users.telegramUserId} IS NOT NULL`,
+      ),
+    )
     .limit(1);
+  const fallback =
+    linked.length > 0
+      ? []
+      : await db
+          .select({ id: users.id, role: users.role })
+          .from(users)
+          .where(and(eq(users.role, 'admin'), eq(users.isActive, true)))
+          .limit(1);
+  const admin = linked[0] ?? fallback[0];
 
   const keyboard = buildInvoiceApprovalKeyboard({
     invoiceId: payload.invoiceId,
@@ -69,43 +90,14 @@ async function expirePendingInvoices(): Promise<void> {
     .returning({ id: invoices.id });
 
   if (expired.length > 0) {
+    const metadata = { count: expired.length, ids: expired.map((row) => row.id) };
+    assertJsonbObject(metadata, 'auditLogs.metadata');
     await db.insert(auditLogs).values({
       action: 'INVOICE_EXPIRY_SWEEP',
       actor: 'outbox_worker',
       entityId: expired[0].id,
-      metadata: { count: expired.length, ids: expired.map((row) => row.id) },
+      metadata,
     });
-  }
-}
-
-async function failPermanently(eventId: string, eventType: string, errorMessage: string, nextRetryCount: number) {
-  await db.transaction(async (tx) => {
-    await tx.insert(auditLogs).values({
-      action: 'OUTBOX_DEAD_LETTER',
-      actor: 'outbox_worker',
-      entityId: eventId,
-      metadata: { error: errorMessage, eventType },
-    });
-    await tx
-      .update(outboxEvents)
-      .set({
-        status: 'failed',
-        retryCount: nextRetryCount,
-        lastError: errorMessage,
-        failedAt: sql`NOW()`,
-        lockedAt: null,
-      })
-      .where(eq(outboxEvents.id, eventId));
-  });
-
-  const sent = await sendDirectTelegramAlert(
-    `🚨 *Outbox Event Failed Permanently*\nEvent: \`${eventType}\`\nEntity: \`${eventId}\`\nAttempts: ${nextRetryCount}\nError: ${escapeMarkdown(errorMessage)}`,
-  );
-  if (sent) {
-    await db
-      .update(outboxEvents)
-      .set({ alertedAt: sql`NOW()` })
-      .where(eq(outboxEvents.id, eventId));
   }
 }
 
@@ -151,7 +143,7 @@ export async function processOutboxBatch(): Promise<void> {
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       const nextRetryCount = event.retryCount + 1;
-      if (nextRetryCount >= event.maxRetries) {
+      if (isTerminalOutboxFailure(nextRetryCount, event.maxRetries)) {
         await failPermanently(event.id, event.eventType, message, nextRetryCount);
       } else {
         await db
@@ -169,18 +161,20 @@ export async function processOutboxBatch(): Promise<void> {
   }
 
   await expirePendingInvoices();
+  await retryUnalertedDeadLetters();
 }
 
 async function startWorker(): Promise<void> {
   console.log('Gwen outbox worker initializing...');
 
-  await gwenQueue.add(
+  await migrateOutboxTickToP1();
+  await gwenP1Queue.add(
     'outbox_tick',
     {},
     { repeat: { every: 2000 }, priority: 1, jobId: 'outbox-tick' },
   );
 
-  startGwenQueueWorker({
+  startGwenQueueWorkers({
     outbox_tick: async () => {
       await processOutboxBatch();
     },
@@ -188,11 +182,16 @@ async function startWorker(): Promise<void> {
       await processOutboxBatch();
     },
     document_ocr: async (job) => {
-      await runW1ImageIntake(job.data);
+      await runW1Intake(job.data, {
+        jobId: String(job.id),
+        report: async (status) => {
+          await job.updateProgress(status);
+        },
+      });
     },
   });
 
-  console.log('Gwen outbox worker listening (P1 comms, P2 OCR, outbox tick).');
+  console.log('Gwen workers listening (P1 comms concurrency 5, P2 OCR concurrency 1).');
 }
 
 function shutdown(): void {
@@ -204,3 +203,4 @@ process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 
 void startWorker();
+

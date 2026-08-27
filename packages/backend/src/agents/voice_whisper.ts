@@ -1,6 +1,6 @@
 import { execFile, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { unlink } from 'node:fs/promises';
+import { readFile, unlink } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { WhisperTranscriptSchema, type WhisperTranscript } from '@gwen/shared';
@@ -12,6 +12,21 @@ import { sendDirectTelegramAlert } from '../telegram/bot_api.js';
 
 const trackedPids = new Set<number>();
 let whisperLock: Promise<void> = Promise.resolve();
+
+/** whisper.cpp JSON sidecar sits beside the WAV with the extension swapped. */
+export function derivedWhisperJsonPath(wavPath: string): string {
+  return wavPath.replace(/\.wav$/i, '.json');
+}
+
+/**
+ * execFile argv after the binary. W10: array only, never a shell string.
+ * `--prompt` is omitted when empty so we do not pass a trailing blank injection point.
+ */
+export function buildWhisperArgv(modelPath: string, wavPath: string, prompt = ''): string[] {
+  const args = ['-m', modelPath, '-f', wavPath, '--output-json'];
+  if (prompt) args.push('--prompt', prompt);
+  return args;
+}
 
 function track(child: ChildProcess): void {
   if (child.pid) trackedPids.add(child.pid);
@@ -36,6 +51,7 @@ function execFileTracked(
       },
       (error, stdout, stderr) => {
         if (error) {
+          if (child.pid) void treeKill(child.pid);
           reject(Object.assign(error, { stdout, stderr }));
           return;
         }
@@ -90,6 +106,7 @@ export class VoiceWhisperTool {
   ): Promise<WhisperTranscript> {
     return withWhisperLock(async () => {
       const wavPath = path.join(os.tmpdir(), `gwen-whisper-${randomUUID()}.wav`);
+      const jsonPath = derivedWhisperJsonPath(wavPath);
       try {
         await execFileTracked(
           env.FFMPEG_BIN_PATH,
@@ -98,21 +115,9 @@ export class VoiceWhisperTool {
         );
 
         const prompt = await buildWhisperPrompt(extraTerms);
-        const args = [
-          '-m',
-          env.WHISPER_MODEL_PATH,
-          '-f',
-          wavPath,
-          '--output-json',
-          '--output-file',
-          wavPath,
-          '--language',
-          'auto',
-        ];
-        if (prompt) args.push('--prompt', prompt);
-
+        const args = buildWhisperArgv(env.WHISPER_MODEL_PATH, wavPath, prompt);
         const { stdout } = await execFileTracked(env.WHISPER_BIN_PATH, args, env.WHISPER_TIMEOUT_MS);
-        const parsed = parseWhisperJson(stdout);
+        const parsed = await parseWhisperOutput(stdout, jsonPath);
         return WhisperTranscriptSchema.parse({
           sourcePath,
           transcript: parsed.text,
@@ -139,12 +144,13 @@ export class VoiceWhisperTool {
         });
       } finally {
         await unlink(wavPath).catch(() => undefined);
+        await unlink(jsonPath).catch(() => undefined);
       }
     });
   }
 }
 
-function parseWhisperJson(stdout: string): { text: string; confidence: number | null } {
+export function parseWhisperJson(stdout: string): { text: string; confidence: number | null } {
   try {
     const parsed = JSON.parse(stdout) as {
       transcription?: string;
@@ -165,5 +171,21 @@ function parseWhisperJson(stdout: string): { text: string; confidence: number | 
     return { text, confidence };
   } catch {
     return { text: stdout.trim(), confidence: null };
+  }
+}
+
+async function parseWhisperOutput(
+  stdout: string,
+  jsonPath: string,
+): Promise<{ text: string; confidence: number | null }> {
+  const trimmed = stdout.trim();
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    return parseWhisperJson(trimmed);
+  }
+  try {
+    const fromFile = await readFile(jsonPath, 'utf8');
+    return parseWhisperJson(fromFile);
+  } catch {
+    return parseWhisperJson(trimmed);
   }
 }

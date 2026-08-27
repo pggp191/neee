@@ -8,9 +8,20 @@ import {
 import { env } from '../config/env.js';
 import { ollamaGenerate, stripThinkBlocks } from '../utils/ollama.js';
 
-function tsDifference(row: ReconciliationRow): number | null {
+/** Same paisa floor as Ben's OCR gate. Jarvis explains only when TS difference exceeds it. */
+export const JARVIS_DIFF_THRESHOLD_INR = 0.5;
+
+/** Ben/TypeScript computes this. Jarvis may only echo it. */
+export function computeReconciliationDifference(row: ReconciliationRow): number | null {
   if (row.ledgerBalance === null || row.ledgerBalance === undefined) return null;
   return Math.round((row.invoiceTotal - row.ledgerBalance) * 100) / 100;
+}
+
+/** Missing ledger or |difference| > ₹0.50. Within the floor is not a Jarvis turn. */
+export function rowNeedsJarvisExplanation(row: ReconciliationRow): boolean {
+  const difference = computeReconciliationDifference(row);
+  if (difference === null) return true;
+  return Math.abs(difference) > JARVIS_DIFF_THRESHOLD_INR;
 }
 
 export class JarvisAuditorAgent {
@@ -25,7 +36,7 @@ export class JarvisAuditorAgent {
       invoiceTotal: row.invoiceTotal,
       ledgerName: row.ledgerName ?? null,
       ledgerBalance: row.ledgerBalance ?? null,
-      difference: tsDifference(row),
+      difference: computeReconciliationDifference(row),
     }));
 
     const prompt = `You are Jarvis. Explain discrepancies. Do NOT compute arithmetic — TypeScript already did.
@@ -53,15 +64,7 @@ statedDifference MUST copy the TypeScript difference for that invoice, or null.`
     const findings = (Array.isArray(parsed.findings) ? parsed.findings : [])
       .map((item) => ReconciliationFindingSchema.safeParse(item))
       .filter((item) => item.success)
-      .map((item) => {
-        const finding = item.data;
-        const firstId = finding.invoiceIds[0];
-        const match = computed.find((row) => row.invoiceId === firstId);
-        return {
-          ...finding,
-          statedDifference: match ? match.difference : finding.statedDifference,
-        };
-      });
+      .map((item) => item.data);
 
     return ReconciliationReportSchema.parse({
       requestedBy: params.requestedBy,

@@ -1,43 +1,36 @@
 import { useMemo, useState } from 'react';
-import { Button, Space, Table, Tag, Progress, message } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
-import { formatInr, type ApprovalStatus, type ExtractedInvoice } from '@gwen/shared';
-import { API_BASE, authHeaders, sessionRole } from '../api.js';
+import { Button, Space, Tag, message } from 'antd';
+import { formatInr } from '@gwen/shared';
+import { API_BASE, authHeaders, sessionRole, type LedgerInvoice } from '../api.js';
+import { LedgerTable } from './LedgerTable.js';
 
-export type LedgerInvoice = {
-  id: string;
-  imagePath: string;
-  vendorName: string | null;
-  totalAmount: string | number | null;
-  overallConfidence: string | number;
-  extractedData: ExtractedInvoice;
-  status: ApprovalStatus;
-  taxType: string;
-  updatedAt: string;
-};
+export type { LedgerInvoice };
 
 interface RecordTableProps {
   invoices: LedgerInvoice[];
+  total: number;
+  page: number;
+  pageSize: number;
+  pagedByServer: boolean;
+  hasMore: boolean;
   onSelectInvoice: (id: string) => void;
   onRefresh: () => void;
+  onPageChange: (page: number, pageSize: number) => void;
   loading: boolean;
 }
 
-const STATUS_COLOR: Record<string, string> = {
-  pending: 'gold',
-  approved: 'green',
-  rejected: 'red',
-  exported_to_tally: 'blue',
-  expired: 'default',
-};
-
-function confidencePercent(value: string | number): number {
-  const n = Number(value);
-  if (!Number.isFinite(n)) return 0;
-  return n <= 1 ? Math.round(n * 100) : Math.round(n);
-}
-
-export function RecordTable({ invoices, onSelectInvoice, onRefresh, loading }: RecordTableProps) {
+export function RecordTable({
+  invoices,
+  total,
+  page,
+  pageSize,
+  pagedByServer,
+  hasMore,
+  onSelectInvoice,
+  onRefresh,
+  onPageChange,
+  loading,
+}: RecordTableProps) {
   const [syncing, setSyncing] = useState(false);
   const isAdmin = sessionRole() === 'admin';
 
@@ -102,55 +95,6 @@ export function RecordTable({ invoices, onSelectInvoice, onRefresh, loading }: R
     }
   };
 
-  const columns: ColumnsType<LedgerInvoice> = [
-    {
-      title: 'Vendor',
-      key: 'vendor',
-      render: (_, record) => (
-        <strong>{record.extractedData?.vendorName?.value || record.vendorName || '—'}</strong>
-      ),
-    },
-    {
-      title: 'Date',
-      key: 'date',
-      render: (_, record) => record.extractedData?.invoiceDate?.value ?? '—',
-    },
-    {
-      title: 'Total Amount',
-      key: 'amount',
-      render: (_, record) => formatInr(Number(record.totalAmount || 0)),
-    },
-    {
-      title: 'Confidence',
-      dataIndex: 'overallConfidence',
-      key: 'confidence',
-      render: (conf: string | number) => {
-        const percent = confidencePercent(conf);
-        const status = percent >= 85 ? 'success' : percent >= 70 ? 'normal' : 'exception';
-        return <Progress percent={percent} size="small" status={status} style={{ width: 100 }} />;
-      },
-    },
-    {
-      title: 'Status',
-      dataIndex: 'status',
-      key: 'status',
-      render: (status: ApprovalStatus) => (
-        <Tag color={STATUS_COLOR[status] || 'default'}>
-          {status.toUpperCase().replace(/_/g, ' ')}
-        </Tag>
-      ),
-    },
-    {
-      title: 'Action',
-      key: 'action',
-      render: (_, record) => (
-        <Button type="link" onClick={() => onSelectInvoice(record.id)}>
-          Inspect / Edit
-        </Button>
-      ),
-    },
-  ];
-
   return (
     <div>
       {isAdmin ? (
@@ -168,9 +112,17 @@ export function RecordTable({ invoices, onSelectInvoice, onRefresh, loading }: R
           }}
         >
           <div>
-            <strong>{approvedCount} invoices approved</strong>
+            <strong>
+              {approvedCount} invoice{approvedCount === 1 ? '' : 's'} approved
+              {pagedByServer ? ' in this page' : ''}
+            </strong>
             {' | '}
             Total: {formatInr(approvedTotal)}
+            {pagedByServer ? (
+              <Tag style={{ marginLeft: 8 }}>
+                Export still posts every approved row, not only this page
+              </Tag>
+            ) : null}
           </div>
           <Space>
             <Button
@@ -192,13 +144,16 @@ export function RecordTable({ invoices, onSelectInvoice, onRefresh, loading }: R
         </div>
       ) : null}
 
-      <Table
-        columns={columns}
-        dataSource={invoices}
-        rowKey="id"
+      <LedgerTable
+        invoices={invoices}
+        total={total}
+        page={page}
+        pageSize={pageSize}
+        pagedByServer={pagedByServer}
+        hasMore={hasMore}
         loading={loading}
-        pagination={{ pageSize: 8 }}
-        scroll={{ x: true }}
+        onSelectInvoice={onSelectInvoice}
+        onPageChange={onPageChange}
       />
     </div>
   );

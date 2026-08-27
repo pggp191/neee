@@ -31,16 +31,33 @@ function isBlockedIpv4(ip: string): boolean {
     return (n & mask) === (base & mask);
   };
   return (
-    ip === '0.0.0.0' ||
+    inRange('0.0.0.0', 8) ||
     inRange('127.0.0.0', 8) ||
     inRange('10.0.0.0', 8) ||
     inRange('172.16.0.0', 12) ||
     inRange('192.168.0.0', 16) ||
-    inRange('169.254.0.0', 16)
+    inRange('169.254.0.0', 16) ||
+    inRange('100.64.0.0', 10) ||
+    inRange('198.18.0.0', 15) ||
+    inRange('224.0.0.0', 4) ||
+    inRange('240.0.0.0', 4) ||
+    ip === '255.255.255.255'
   );
 }
 
-async function assertSafeUrl(raw: string): Promise<URL> {
+function isBlockedAddress(address: string, family: number): boolean {
+  if (family === 4) return isBlockedIpv4(address);
+  const addr = address.toLowerCase();
+  const mapped = addr.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
+  if (mapped) return isBlockedIpv4(mapped[1]);
+  if (addr === '::1' || addr === '::') return true;
+  if (addr.startsWith('fc') || addr.startsWith('fd') || addr.startsWith('fe80') || addr.startsWith('ff')) {
+    return true;
+  }
+  return false;
+}
+
+export async function assertTomSafeUrl(raw: string): Promise<URL> {
   let url: URL;
   try {
     url = new URL(raw);
@@ -54,17 +71,22 @@ async function assertSafeUrl(raw: string): Promise<URL> {
   if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')) {
     throw new Error('Loopback host is not allowed');
   }
-  if (isBlockedIpv4(host)) {
+  if (ipv4ToInt(host) !== null && isBlockedIpv4(host)) {
     throw new Error('Private IP is not allowed');
   }
-  const resolved = await lookup(host);
-  if (resolved.family === 4 && isBlockedIpv4(resolved.address)) {
-    throw new Error('Resolved address is private');
-  }
-  if (resolved.family === 6) {
-    const addr = resolved.address.toLowerCase();
-    if (addr === '::1' || addr.startsWith('fc') || addr.startsWith('fd') || addr.startsWith('fe80')) {
+  if (host.includes(':')) {
+    const v6 = host.replace(/^\[/, '').replace(/\]$/, '');
+    if (isBlockedAddress(v6, 6)) {
       throw new Error('IPv6 unique-local / loopback is not allowed');
+    }
+  }
+  const resolved = await lookup(host, { all: true, verbatim: true });
+  if (resolved.length === 0) {
+    throw new Error('Host did not resolve');
+  }
+  for (const rec of resolved) {
+    if (isBlockedAddress(rec.address, rec.family)) {
+      throw new Error('Resolved address is private');
     }
   }
   return url;
@@ -92,7 +114,7 @@ function htmlToText(html: string): { title: string | null; text: string } {
 async function fetchFollowingRedirects(start: URL): Promise<{ finalUrl: URL; body: string }> {
   let current = start;
   for (let hop = 0; hop < 5; hop += 1) {
-    await assertSafeUrl(current.href);
+    await assertTomSafeUrl(current.href);
     await throttle(current.hostname);
     const response = await fetch(current.href, {
       redirect: 'manual',
@@ -109,7 +131,7 @@ async function fetchFollowingRedirects(start: URL): Promise<{ finalUrl: URL; bod
       throw new Error(`Fetch failed: ${response.status}`);
     }
     const finalUrl = new URL(response.url || current.href);
-    await assertSafeUrl(finalUrl.href);
+    await assertTomSafeUrl(finalUrl.href);
     const body = await response.text();
     return { finalUrl, body };
   }
@@ -165,7 +187,7 @@ export class TomScoutAgent {
       });
     }
 
-    const start = await assertSafeUrl(url);
+    const start = await assertTomSafeUrl(url);
     const { finalUrl, body } = await fetchFollowingRedirects(start);
     const { title, text } = htmlToText(body);
     const truncated = text.length > env.TOM_MAX_CONTENT_CHARS;

@@ -3,21 +3,24 @@ import {
   CreateInvoiceWithOutboxSchema,
   TelegramApprovalPayloadSchema,
   determineTaxType,
+  normaliseGstin,
   resolveFinancialYear,
   type CreateInvoiceWithOutbox,
   type OutboxEventType,
 } from '@gwen/shared';
 import { db } from '../db/client.js';
 import { invoices, outboxEvents } from '../db/schema.js';
+import { assertJsonbObject } from '../utils/jsonb.js';
 
 export async function createInvoiceAndOutboxEvent(input: CreateInvoiceWithOutbox) {
   const params = CreateInvoiceWithOutboxSchema.parse(input);
   const extracted = params.extractedData;
-  const vendorGstin = extracted.vendorGstin?.value;
-  const buyerGstin = extracted.buyerGstin?.value;
+  const vendorGstin = normaliseGstin(extracted.vendorGstin?.value);
+  const buyerGstin = normaliseGstin(extracted.buyerGstin?.value);
   const taxType = determineTaxType(vendorGstin, buyerGstin);
   const documentType = extracted.documentType?.value ?? 'UNKNOWN';
   const financialYear = resolveFinancialYear(extracted.invoiceDate.value).label;
+  assertJsonbObject(extracted, 'extractedData');
 
   return db.transaction(async (tx) => {
     const [insertedInvoice] = await tx
@@ -35,6 +38,7 @@ export async function createInvoiceAndOutboxEvent(input: CreateInvoiceWithOutbox
         totalAmount: params.computedTotal.toFixed(2),
         amountConfidence: extracted.totalAmount.confidence.toFixed(2),
         overallConfidence: params.overallConfidence.toFixed(2),
+        // Native jsonb object. JSON.stringify here would make ->> 'ingestLane' fail.
         extractedData: extracted,
         status: 'pending',
         financialYear,
@@ -56,6 +60,7 @@ export async function createInvoiceAndOutboxEvent(input: CreateInvoiceWithOutbox
       hasLowConfidenceFields: lowConfidenceFields.length > 0,
       lowConfidenceFieldsList: lowConfidenceFields,
     });
+    assertJsonbObject(payload, 'outboxEvents.payload');
 
     await tx.insert(outboxEvents).values({
       eventType: 'TELEGRAM_APPROVAL_REQUEST' as OutboxEventType,

@@ -27,3 +27,13 @@ export function extractInvariantTokens(input: string): string[] {
 export function missingInvariantTokens(input: string, output: string): string[] {
   return extractInvariantTokens(input).filter((token) => !output.includes(token));
 }
+
+/**
+ * After one Ferb retry, every Ben token must still appear. Append any survivors
+ * rather than returning a template that dropped an invoice number or GSTIN.
+ */
+export function withInvariantFallback(source: string, output: string, fallback: string): string {
+  if (missingInvariantTokens(source, output).length === 0) return output.trim();
+  const missingFromFallback = missingInvariantTokens(source, fallback);
+  return (missingFromFallback.length ? `${fallback} ${missingFromFallback.join(' ')}` : fallback).trim();
+}

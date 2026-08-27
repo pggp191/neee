@@ -10,6 +10,7 @@ build/
 
 # Scanned documents and database dumps. These contain real invoice data and
 # real ledger balances - they must never reach a remote.
+demo data/
 uploads/
 backups/
 exports/

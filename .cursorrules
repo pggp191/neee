@@ -18,15 +18,20 @@ FastAPI/Python/SQLite — use `.cursor/skills/` adapters, and if those are silen
 
 ## 2. Agent Boundaries & Naming (9 agents + deterministic tools + a CPU cascade)
 - Gwen (`gwen_router.ts`): central router & supervisor, 2-pass review & 1-retry policy.
+  HTTP: `POST /api/chat` (admin|clerk). Cap 3 hops. Grey/Jarvis hops inside it are admin-only.
 - Stark (`stark_vision.ts`): vision & document OCR parser (qwen2.5vl). Vision base models only.
 - Ben (`ben_vault.ts`): database, accounts vault, deterministic math & batch export bridge.
+  HTTP: `POST /api/vault` (admin|clerk; clerks only `INVOICE_STATUS` of own rows). Exact name, never fuse.js for a balance.
 - Stacy (`stacy_comms.ts`): Baileys WhatsApp socket & contact allowlist engine.
 - Jarvis (`jarvis_auditor.ts`): deepseek-r1 reconciliation & dispute analysis. READ-ONLY; writes
   nothing and never computes a financial difference (Ben subtracts, Jarvis explains).
+  HTTP: `POST /api/reconcile` (admin). Not the W1 ₹0.50 OCR gate.
 - Tom (`tom_scout.ts`): search + headless Chrome + readability extraction. Has NO model and uses
   NO VRAM. Output is untrusted data, always wrapped and cited, never a financial fact.
+  HTTP: `POST /api/research`. Never `/api/tools/web-search` as a raw unwrapped tool.
 - Grey (`grey_coder.ts`): qwen2.5-coder drafts exactly ONE read-only SELECT. It never executes.
   `sql_guard/` validates deterministically, then Ben runs it on the `gwen_readonly` role.
+  HTTP: `POST /api/query` (admin).
 - Phin (`phin_writer.ts`): structural writer, editor & style linter.
 - Ferb (`ferb_lang.ts`): Hindi (Devanagari) & Hinglish (Latin) specialist.
 - Tools: `voice_whisper.ts` (whisper.cpp binary via child_process, CPU, NO Python) and
@@ -48,8 +53,9 @@ FastAPI/Python/SQLite — use `.cursor/skills/` adapters, and if those are silen
   `TALLY_PULL_MASTERS` were deliberately removed: the outbox retries, and a retried Tally post
   duplicates a voucher. Do not re-add them.
 - Every mutating route needs an explicit `requireRole(...)` preHandler from
-  `packages/backend/src/middleware/rbac.ts`. Invoice routes also need `requireInvoiceScope()`,
-  or a clerk's 15-minute magic link becomes a master key for every invoice.
+  `packages/backend/src/middleware/rbac.ts`, except `POST /api/auth/login` (W16 argon2id).
+  Invoice routes also need `requireInvoiceScope()`, or a clerk's 15-minute magic link becomes
+  a master key for every invoice. Never a PIN login. Session JWT has no `targetInvoiceId`.
 - Never act on a Telegram callback based on chat_id alone — in a group chat every member shares
   it. Use `verifyTelegramActor()`: webhook secret AND a matching active `users.telegram_user_id`.
 - NEVER write to Tally or any external accounting system automatically. Telegram "Approve"

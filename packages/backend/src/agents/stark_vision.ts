@@ -55,6 +55,14 @@ export class StarkVisionAgent {
     maxEdgePx: number = env.STARK_IMAGE_MAX_EDGE_PX,
   ): Promise<StarkOcrResult> {
     const rawBuffer = await readFile(imagePath);
+    return this.parseImageBuffer(rawBuffer, feedbackPrompt, maxEdgePx);
+  }
+
+  public static async parseImageBuffer(
+    rawBuffer: Buffer,
+    feedbackPrompt?: string,
+    maxEdgePx: number = env.STARK_IMAGE_MAX_EDGE_PX,
+  ): Promise<StarkOcrResult> {
     const { buffer, edgePx } = await ImagePreprocessor.normaliseForOcr(rawBuffer, maxEdgePx);
     const base64Image = buffer.toString('base64');
 
@@ -72,6 +80,9 @@ export class StarkVisionAgent {
     });
 
     const parsedJson: unknown = JSON.parse(rawJson);
+    if (parsedJson && typeof parsedJson === 'object' && 'ingestLane' in parsedJson) {
+      delete (parsedJson as { ingestLane?: unknown }).ingestLane;
+    }
     const validatedData = ExtractedInvoiceSchema.parse(parsedJson);
 
     const overallConfidence = Number(

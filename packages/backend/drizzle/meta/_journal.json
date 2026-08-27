@@ -8,6 +8,13 @@
       "when": 1787746143466,
       "tag": "0000_aberrant_ben_parker",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1787847000000,
+      "tag": "0001_knowledge_ledgers_company_scope",
+      "breakpoints": true
     }
   ]
 }

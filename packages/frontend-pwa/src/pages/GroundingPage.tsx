@@ -1,0 +1,405 @@
+import { useState } from 'react';
+import {
+  Alert,
+  Button,
+  Card,
+  Form,
+  Input,
+  Select,
+  Space,
+  Table,
+  Tabs,
+  Typography,
+  message,
+} from 'antd';
+import {
+  formatInr,
+  type GeneratedQueryResult,
+  type ReconciliationReport,
+  type VaultQueryKind,
+  type VaultResult,
+  type WebResearchResult,
+} from '@gwen/shared';
+import { API_BASE, authHeaders, sessionRole, type LedgerInvoice } from '../api.js';
+
+const { Paragraph, Text } = Typography;
+const { TextArea } = Input;
+
+interface GroundingPageProps {
+  invoices: LedgerInvoice[];
+  listError: string | null;
+}
+
+const VAULT_KINDS: { value: VaultQueryKind; label: string; adminOnly: boolean }[] = [
+  { value: 'INVOICE_STATUS', label: 'Invoice status', adminOnly: false },
+  { value: 'LEDGER_BALANCE', label: 'Ledger balance', adminOnly: true },
+  { value: 'VENDOR_HISTORY', label: 'Vendor history', adminOnly: true },
+  { value: 'CONTACT_POLICY', label: 'Contact policy', adminOnly: true },
+  { value: 'APPROVED_TOTALS', label: 'Approved totals', adminOnly: true },
+];
+
+export function GroundingPage({ invoices, listError }: GroundingPageProps) {
+  const role = sessionRole();
+  const isAdmin = role === 'admin';
+  const [vaultForm] = Form.useForm<{
+    kind: VaultQueryKind;
+    ledgerName?: string;
+    invoiceId?: string;
+    phoneNumber?: string;
+    fromDate?: string;
+    toDate?: string;
+    companyId?: string;
+    stateCode?: string;
+  }>();
+  const vaultKind = Form.useWatch('kind', vaultForm) ?? 'INVOICE_STATUS';
+  const [vaultBusy, setVaultBusy] = useState(false);
+  const [vaultResult, setVaultResult] = useState<VaultResult | null>(null);
+  const [researchBusy, setResearchBusy] = useState(false);
+  const [research, setResearch] = useState<WebResearchResult | null>(null);
+  const [queryBusy, setQueryBusy] = useState(false);
+  const [queryResult, setQueryResult] = useState<GeneratedQueryResult | null>(null);
+  const [reconcileBusy, setReconcileBusy] = useState(false);
+  const [report, setReport] = useState<ReconciliationReport | null>(null);
+
+  const postJson = async (path: string, body: unknown) => {
+    const res = await fetch(`${API_BASE}${path}`, {
+      method: 'POST',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(body),
+    });
+    const data = (await res.json()) as { error?: string };
+    if (!res.ok) {
+      throw new Error(typeof data.error === 'string' ? data.error : `Request failed (${res.status})`);
+    }
+    return data;
+  };
+
+  const runVault = async (values: {
+    kind: VaultQueryKind;
+    ledgerName?: string;
+    invoiceId?: string;
+    phoneNumber?: string;
+    fromDate?: string;
+    toDate?: string;
+    companyId?: string;
+    stateCode?: string;
+  }) => {
+    setVaultBusy(true);
+    setVaultResult(null);
+    try {
+      const body: Record<string, string> = { kind: values.kind };
+      for (const key of [
+        'ledgerName',
+        'invoiceId',
+        'phoneNumber',
+        'fromDate',
+        'toDate',
+        'companyId',
+        'stateCode',
+      ] as const) {
+        const value = values[key]?.trim();
+        if (value) body[key] = value;
+      }
+      const data = (await postJson('/api/vault', body)) as VaultResult;
+      setVaultResult(data);
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : 'Vault query failed');
+    } finally {
+      setVaultBusy(false);
+    }
+  };
+
+  const runResearch = async (values: { query: string }) => {
+    setResearchBusy(true);
+    setResearch(null);
+    try {
+      const data = (await postJson('/api/research', values)) as WebResearchResult;
+      setResearch(data);
+      message.success('Wrapped as untrusted data. Numbers here are not ledger facts.');
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : 'Research failed');
+    } finally {
+      setResearchBusy(false);
+    }
+  };
+
+  const runQuery = async (values: { question: string }) => {
+    setQueryBusy(true);
+    setQueryResult(null);
+    try {
+      const data = (await postJson('/api/query', values)) as GeneratedQueryResult;
+      setQueryResult(data);
+      if (!data.accepted) {
+        message.warning(data.rejectionReason ?? 'Grey SQL was rejected');
+      }
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : 'Query failed');
+    } finally {
+      setQueryBusy(false);
+    }
+  };
+
+  const runReconcile = async () => {
+    setReconcileBusy(true);
+    setReport(null);
+    try {
+      const data = (await postJson('/api/reconcile', {})) as ReconciliationReport;
+      setReport(data);
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : 'Reconcile failed');
+    } finally {
+      setReconcileBusy(false);
+    }
+  };
+
+  const kindOptions = VAULT_KINDS.filter((item) => isAdmin || !item.adminOnly);
+
+  return (
+    <Card title="Grounding (Ben / Tom / Grey / Jarvis)">
+      <Alert
+        type="info"
+        showIcon
+        style={{ marginBottom: 16 }}
+        message="Money and policy come from Postgres. Web text is untrusted data."
+        description="Vault is Ben (exact ledger name, never fuse.js). Research is Tom (no model). Query is Grey then Ben on the read-only role. Reconcile is TypeScript differences plus Jarvis narrative. Nothing here posts to Tally or WhatsApp."
+      />
+      {listError ? <Alert type="warning" showIcon style={{ marginBottom: 16 }} message={listError} /> : null}
+      <Tabs
+        items={[
+          {
+            key: 'vault',
+            label: 'Vault (W7)',
+            children: (
+              <Form
+                form={vaultForm}
+                layout="vertical"
+                initialValues={{ kind: 'INVOICE_STATUS' }}
+                onFinish={(values) => void runVault(values)}
+              >
+                <Form.Item label="Query kind" name="kind" rules={[{ required: true }]}>
+                  <Select options={kindOptions.map((item) => ({ value: item.value, label: item.label }))} />
+                </Form.Item>
+                {vaultKind === 'INVOICE_STATUS' ? (
+                  <>
+                    <Form.Item
+                      extra="Paste a UUID from Ledger Records. The dropdown is only the currently loaded page."
+                      label="Invoice id"
+                      name="invoiceId"
+                      rules={[{ required: true, message: 'Invoice UUID is required' }]}
+                    >
+                      <Input placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
+                    </Form.Item>
+                    {invoices.length > 0 ? (
+                      <Form.Item label="Loaded page (shortcut)">
+                        <Select
+                          allowClear
+                          showSearch
+                          optionFilterProp="label"
+                          placeholder="Fill the UUID from this page"
+                          onChange={(id: string) => vaultForm.setFieldValue('invoiceId', id)}
+                          options={invoices.map((row) => ({
+                            value: row.id,
+                            label: `${row.extractedData?.vendorName?.value ?? row.vendorName ?? 'Vendor'} — ${row.status}`,
+                          }))}
+                        />
+                      </Form.Item>
+                    ) : null}
+                  </>
+                ) : null}
+                {vaultKind === 'LEDGER_BALANCE' || vaultKind === 'VENDOR_HISTORY' ? (
+                  <Form.Item
+                    extra="Exact ledger / vendor name. Fuzzy match is not authorisation to disclose a balance."
+                    label="Ledger or vendor name"
+                    name="ledgerName"
+                    rules={[{ required: true, message: 'Name is required' }]}
+                  >
+                    <Input />
+                  </Form.Item>
+                ) : null}
+                {vaultKind === 'LEDGER_BALANCE' ? (
+                  <Space>
+                    <Form.Item extra="Tally company id, not a Gwen tenant." label="Company (optional)" name="companyId">
+                      <Input placeholder="DEFAULT" />
+                    </Form.Item>
+                    <Form.Item extra="GSTIN state digits. Never a tax treatment." label="State code (optional)" name="stateCode">
+                      <Input placeholder="27" maxLength={2} />
+                    </Form.Item>
+                  </Space>
+                ) : null}
+                {vaultKind === 'CONTACT_POLICY' ? (
+                  <Form.Item
+                    extra="Exact E.164 phone from contact_policies. Not a fuzzy ledger lookup."
+                    label="Phone"
+                    name="phoneNumber"
+                    rules={[{ required: true, message: 'Phone is required' }]}
+                  >
+                    <Input placeholder="+9198…" />
+                  </Form.Item>
+                ) : null}
+                {vaultKind === 'APPROVED_TOTALS' ? (
+                  <Space>
+                    <Form.Item label="From (YYYY-MM-DD)" name="fromDate">
+                      <Input placeholder="optional" />
+                    </Form.Item>
+                    <Form.Item label="To (YYYY-MM-DD)" name="toDate">
+                      <Input placeholder="optional" />
+                    </Form.Item>
+                  </Space>
+                ) : null}
+                <Button type="primary" htmlType="submit" loading={vaultBusy}>
+                  Run vault query
+                </Button>
+                {vaultResult ? (
+                  <div style={{ marginTop: 16 }}>
+                    <Text type="secondary">
+                      {vaultResult.rowCount} row(s). Totals, if any, are Ben amounts.
+                    </Text>
+                    <Table
+                      size="small"
+                      style={{ marginTop: 8 }}
+                      pagination={false}
+                      dataSource={vaultResult.rows.map((row, index) => ({ key: String(index), ...row }))}
+                      columns={
+                        vaultResult.rows[0]
+                          ? Object.keys(vaultResult.rows[0]).map((key) => ({
+                              key,
+                              title: key,
+                              dataIndex: key,
+                              ellipsis: true,
+                              render: (value: unknown) => {
+                                const money =
+                                  /amount|balance/i.test(key) &&
+                                  (typeof value === 'number' ||
+                                    (typeof value === 'string' && value !== '' && Number.isFinite(Number(value))));
+                                return money ? formatInr(Number(value)) : String(value ?? '');
+                              },
+                            }))
+                          : []
+                      }
+                    />
+                  </div>
+                ) : null}
+              </Form>
+            ),
+          },
+          {
+            key: 'research',
+            label: 'Research (W9)',
+            children: (
+              <Form layout="vertical" onFinish={(values: { query: string }) => void runResearch(values)}>
+                <Form.Item
+                  extra="A URL is fetched (SSRF-guarded). Other text is a search. Output is wrapped as untrusted data."
+                  label="Query or https URL"
+                  name="query"
+                  rules={[{ required: true, message: 'Query is required' }]}
+                >
+                  <Input />
+                </Form.Item>
+                <Button type="primary" htmlType="submit" loading={researchBusy}>
+                  Fetch
+                </Button>
+                {research ? (
+                  <Paragraph
+                    style={{ marginTop: 16, whiteSpace: 'pre-wrap', fontFamily: 'inherit' }}
+                    copyable
+                  >
+                    {research.wrapped}
+                  </Paragraph>
+                ) : null}
+              </Form>
+            ),
+          },
+          ...(isAdmin
+            ? [
+                {
+                  key: 'query',
+                  label: 'Grey query (W11)',
+                  children: (
+                    <Form layout="vertical" onFinish={(values: { question: string }) => void runQuery(values)}>
+                      <Form.Item
+                        extra="Grey drafts one SELECT. sql_guard rejects anything else. Ben runs it on gwen_readonly and always rolls back."
+                        label="Analytical question"
+                        name="question"
+                        rules={[{ required: true, message: 'Question is required' }]}
+                      >
+                        <TextArea rows={3} />
+                      </Form.Item>
+                      <Button type="primary" htmlType="submit" loading={queryBusy}>
+                        Draft and execute
+                      </Button>
+                      {queryResult ? (
+                        <div style={{ marginTop: 16 }}>
+                          <Text type={queryResult.accepted ? 'success' : 'danger'}>
+                            {queryResult.accepted
+                              ? `Accepted. ${queryResult.rowCount} row(s).`
+                              : queryResult.rejectionReason}
+                          </Text>
+                          <Paragraph style={{ marginTop: 8 }} copyable>
+                            {queryResult.sql}
+                          </Paragraph>
+                          {queryResult.rows.length > 0 ? (
+                            <Table
+                              size="small"
+                              pagination={false}
+                              dataSource={queryResult.rows.map((row, index) => ({
+                                key: String(index),
+                                ...row,
+                              }))}
+                              columns={Object.keys(queryResult.rows[0] ?? {}).map((key) => ({
+                                key,
+                                title: key,
+                                dataIndex: key,
+                                ellipsis: true,
+                                render: (value: unknown) => String(value ?? ''),
+                              }))}
+                            />
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </Form>
+                  ),
+                },
+                {
+                  key: 'reconcile',
+                  label: 'Reconcile (Jarvis)',
+                  children: (
+                    <Space direction="vertical" style={{ width: '100%' }}>
+                      <Alert
+                        type="warning"
+                        showIcon
+                        message="Jarvis explains. TypeScript subtracts."
+                        description="Runs against approved invoices only. A finding is not a Tally post and not a W1 Pass 2 miss."
+                      />
+                      <Button type="primary" loading={reconcileBusy} onClick={() => void runReconcile()}>
+                        Reconcile approved invoices
+                      </Button>
+                      {report ? (
+                        <Table
+                          size="small"
+                          pagination={false}
+                          dataSource={report.findings.map((finding, index) => ({
+                            key: String(index),
+                            ...finding,
+                          }))}
+                          columns={[
+                            { title: 'Kind', dataIndex: 'kind', width: 180 },
+                            {
+                              title: 'Difference',
+                              dataIndex: 'statedDifference',
+                              render: (value: number | null) =>
+                                value === null ? '—' : formatInr(value),
+                            },
+                            { title: 'Narrative', dataIndex: 'narrative', ellipsis: true },
+                          ]}
+                        />
+                      ) : null}
+                    </Space>
+                  ),
+                },
+              ]
+            : []),
+        ]}
+      />
+    </Card>
+  );
+}

@@ -11,32 +11,37 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import QRCode from 'qrcode';
 import { eq, sql } from 'drizzle-orm';
-import {
-  InboundBurstSchema,
-  type InboundBurstItem,
-  type PolicyType,
-} from '@gwen/shared';
+import { InboundBurstSchema, type InboundBurst, type InboundBurstItem, type PolicyType } from '@gwen/shared';
 import { env } from '../config/env.js';
 import { db } from '../db/client.js';
-import { auditLogs, contactPolicies, knowledgeLedgers, outboxEvents } from '../db/schema.js';
-import { enqueueGwenJob } from '../queue/model_affinity.js';
+import { auditLogs, contactPolicies, outboxEvents } from '../db/schema.js';
+import { enqueueGwenJob, redisConnection } from '../queue/model_affinity.js';
 import { sendDirectTelegramAlert, sendTelegramPhotoPng } from '../telegram/bot_api.js';
+import { detectWaMedia } from '../ingest/wa_inbound.js';
 import { VoiceWhisperTool } from './voice_whisper.js';
+import { BurstCoalescer, ioredisBurstClient } from './stacy_burst.js';
+import { decideStacyDispatch } from './stacy_policy.js';
 
-const FINANCIAL_RE =
-  /\b(balance|outstanding|amount due|credit limit|payment status|settlement|how much|kitna|due date)\b/i;
-
-type BurstState = {
-  items: InboundBurstItem[];
-  timer: ReturnType<typeof setTimeout> | null;
-  inflight: boolean;
-};
-
-const bursts = new Map<string, BurstState>();
 let socket: WASocket | null = null;
+let sessionOpen = false;
+
+const coalescer = new BurstCoalescer(
+  ioredisBurstClient(redisConnection),
+  env.STACY_BURST_WINDOW_MS,
+  (burst) => StacyCommsAgent.dispatchBurst(burst),
+);
+
+function isSocketOpen(): boolean {
+  if (!socket) return false;
+  const ws = (socket as { ws?: { isOpen?: boolean; readyState?: number } }).ws;
+  if (ws && typeof ws.isOpen === 'boolean') return ws.isOpen;
+  if (ws && typeof ws.readyState === 'number') return ws.readyState === 1;
+  return sessionOpen;
+}
 
 export class StacyCommsAgent {
-  private static lastHeartbeatAt = Date.now();
+  private static lastSeenOpenAt = Date.now();
+  private static sessionEverOpened = false;
   private static deadManTimer: ReturnType<typeof setInterval> | null = null;
   private static disconnectAlertSent = false;
   private static latestQrPng: Buffer | null = null;
@@ -68,14 +73,17 @@ export class StacyCommsAgent {
     };
   }
 
-  public static isFinancialText(text: string): boolean {
-    return FINANCIAL_RE.test(text);
-  }
-
   public static startSessionWatch(): void {
     if (this.deadManTimer) return;
     this.deadManTimer = setInterval(() => {
-      const silentForMs = Date.now() - this.lastHeartbeatAt;
+      void coalescer.flushDue();
+      if (isSocketOpen()) {
+        this.lastSeenOpenAt = Date.now();
+        this.disconnectAlertSent = false;
+        return;
+      }
+      if (!this.sessionEverOpened) return;
+      const silentForMs = Date.now() - this.lastSeenOpenAt;
       if (silentForMs > 60_000 && !this.disconnectAlertSent) {
         this.disconnectAlertSent = true;
         void this.sendDisconnectAlert();
@@ -84,22 +92,32 @@ export class StacyCommsAgent {
   }
 
   public static onWhatsAppReady(): void {
-    this.lastHeartbeatAt = Date.now();
+    sessionOpen = true;
+    this.sessionEverOpened = true;
+    this.lastSeenOpenAt = Date.now();
     this.disconnectAlertSent = false;
     this.startSessionWatch();
   }
 
   public static onWhatsAppHeartbeat(): void {
-    this.lastHeartbeatAt = Date.now();
+    this.lastSeenOpenAt = Date.now();
     this.disconnectAlertSent = false;
   }
 
   public static onQrPng(png: Buffer): void {
     this.latestQrPng = png;
+    if (this.disconnectAlertSent) {
+      void sendTelegramPhotoPng(png, 'Scan this QR in WhatsApp → Linked Devices.');
+    }
   }
 
   public static onWhatsAppDisconnected(): void {
-    this.lastHeartbeatAt = 0;
+    sessionOpen = false;
+    this.lastSeenOpenAt = 0;
+    if (!this.disconnectAlertSent) {
+      this.disconnectAlertSent = true;
+      void this.sendDisconnectAlert();
+    }
   }
 
   private static async sendDisconnectAlert(): Promise<void> {
@@ -133,81 +151,59 @@ export class StacyCommsAgent {
   }
 
   public static async ingestItem(contactKey: string, item: InboundBurstItem): Promise<void> {
-    const state = bursts.get(contactKey) ?? { items: [], timer: null, inflight: false };
-    if (state.inflight) {
-      const queued = bursts.get(`${contactKey}:next`) ?? { items: [], timer: null, inflight: false };
-      queued.items.push(item);
-      bursts.set(`${contactKey}:next`, queued);
-      return;
-    }
-    state.items.push(item);
-    if (state.timer) clearTimeout(state.timer);
-    state.timer = setTimeout(() => {
-      void this.flushBurst(contactKey);
-    }, env.STACY_BURST_WINDOW_MS);
-    bursts.set(contactKey, state);
+    await coalescer.ingestItem(contactKey, item);
   }
 
   public static async flushBurst(contactKey: string): Promise<void> {
-    const state = bursts.get(contactKey);
-    if (!state || state.items.length === 0) return;
-    state.inflight = true;
-    if (state.timer) clearTimeout(state.timer);
-    state.timer = null;
-    const burst = InboundBurstSchema.parse({ contactKey, items: state.items });
-    state.items = [];
+    await coalescer.flush(contactKey);
+  }
 
-    try {
-      const isGroup = contactKey.endsWith('@g.us');
-      const phone = isGroup ? contactKey : contactKey.replace(/@.*/, '');
-      const text = burst.items
-        .filter((item) => item.kind === 'text' || item.kind === 'voice')
-        .map((item) => (item.kind === 'text' ? item.body : item.transcript))
-        .join('\n');
-      const policy = await this.evaluatePolicy(isGroup ? contactKey : `+${phone.replace(/^\+/, '')}`, isGroup);
+  public static async dispatchBurst(burst: InboundBurst): Promise<void> {
+    const parsed = InboundBurstSchema.parse(burst);
+    const contactKey = parsed.contactKey;
+    const isGroup = contactKey.endsWith('@g.us');
+    const phone = isGroup ? contactKey : contactKey.replace(/@.*/, '');
+    const policyPhone = isGroup ? contactKey : `+${phone.replace(/^\+/, '')}`;
+    const text = parsed.items
+      .filter((item) => item.kind === 'text' || item.kind === 'voice')
+      .map((item) => (item.kind === 'text' ? item.body : item.transcript))
+      .join('\n');
+    const policy = await this.evaluatePolicy(policyPhone, isGroup);
+    const action = decideStacyDispatch({
+      policyType: policy.policyType,
+      allowedTopics: policy.allowedTopics,
+      text,
+      isGroup,
+    });
 
-      if (policy.policyType === 'IGNORED') return;
+    if (action === 'drop') return;
 
-      if (policy.policyType === 'INSTANT_ALERT') {
-        await sendDirectTelegramAlert(
-          `🚨 *WhatsApp instant alert*\nContact: ${policy.contactName}\n${text.slice(0, 500)}`,
-        );
-        return;
-      }
-
-      const financial = this.isFinancialText(text) || isGroup;
-      if (policy.policyType === 'AUTO_REPLY' && !financial && topicAllowed(text, policy.allowedTopics)) {
-        const [ledger] = await db.select().from(knowledgeLedgers).limit(1);
-        const reply = ledger
-          ? `Noted, ${policy.contactName}. I will check and follow up.`
-          : `Noted, ${policy.contactName}.`;
-        await this.enqueueOutbound(isGroup ? contactKey : `+${phone.replace(/^\+/, '')}`, reply);
-        return;
-      }
-
-      await db.insert(outboxEvents).values({
-        eventType: 'TELEGRAM_ALERT',
-        payload: {
-          message: `WhatsApp HITL draft from ${policy.contactName}:\n${text.slice(0, 800) || '(media stubs only — W1 will follow)'}`,
-        },
-        status: 'queued',
-        nextRetryAt: sql`NOW()`,
-      });
-      await db.insert(auditLogs).values({
-        action: 'WHATSAPP_HITL_QUEUED',
-        actor: 'STACY_AGENT',
-        entityId: contactKey,
-        metadata: { itemCount: burst.items.length },
-      });
-    } finally {
-      state.inflight = false;
-      const next = bursts.get(`${contactKey}:next`);
-      if (next && next.items.length > 0) {
-        bursts.delete(`${contactKey}:next`);
-        bursts.set(contactKey, { items: next.items, timer: null, inflight: false });
-        void this.flushBurst(contactKey);
-      }
+    if (action === 'instant_alert') {
+      await sendDirectTelegramAlert(
+        `🚨 *WhatsApp instant alert*\nContact: ${policy.contactName}\n${text.slice(0, 500)}`,
+      );
+      return;
     }
+
+    if (action === 'auto_reply') {
+      await this.enqueueOutbound(policyPhone, `Noted, ${policy.contactName}.`);
+      return;
+    }
+
+    await db.insert(outboxEvents).values({
+      eventType: 'TELEGRAM_ALERT',
+      payload: {
+        message: `WhatsApp HITL draft from ${policy.contactName}:\n${text.slice(0, 800) || '(media stubs only — W1 will follow)'}`,
+      },
+      status: 'queued',
+      nextRetryAt: sql`NOW()`,
+    });
+    await db.insert(auditLogs).values({
+      action: 'WHATSAPP_HITL_QUEUED',
+      actor: 'STACY_AGENT',
+      entityId: contactKey,
+      metadata: { itemCount: parsed.items.length, financial: action === 'hitl' },
+    });
   }
 
   public static async handleWaMessage(msg: WAMessage): Promise<void> {
@@ -225,64 +221,92 @@ export class StacyCommsAgent {
       msg.message.conversation ||
       msg.message.extendedTextMessage?.text ||
       msg.message.imageMessage?.caption ||
+      msg.message.documentMessage?.caption ||
       '';
 
     if (msg.message.audioMessage) {
-      const buf = await downloadMediaMessage(msg, 'buffer', {});
-      const sourcePath = path.resolve(env.MEDIA_STORAGE_PATH, `../voice/wa_${Date.now()}.ogg`);
-      await mkdir(path.dirname(sourcePath), { recursive: true });
-      await writeFile(sourcePath, buf as Buffer);
-      const result = await VoiceWhisperTool.transcribe(sourcePath, [policy.contactName]);
-      await this.ingestItem(contactKey, {
-        kind: 'voice',
-        transcript: result.transcript,
-        sourcePath,
-        timedOut: result.timedOut,
-        receivedAt: new Date(),
-      });
+      const buf = (await downloadMediaMessage(msg, 'buffer', {})) as Buffer;
+      await this.ingestVoiceBytes(contactKey, buf, policy.contactName);
+      if (policy.policyType === 'INSTANT_ALERT') await this.flushBurst(contactKey);
       return;
     }
 
     if (msg.message.imageMessage || msg.message.documentMessage) {
-      const buf = await downloadMediaMessage(msg, 'buffer', {});
-      const localName = `wa_${Date.now()}_${randomUUID()}`;
-      const originalPath = path.resolve(env.MEDIA_STORAGE_PATH, localName);
-      await mkdir(path.dirname(originalPath), { recursive: true });
-      await writeFile(originalPath, buf as Buffer);
-      const { jobId } = await enqueueGwenJob(
-        'document_ocr',
-        {
-          imagePath: originalPath,
-          source: 'whatsapp',
-        },
-        { jobId: randomUUID() },
-      );
-      await this.ingestItem(contactKey, {
-        kind: 'document',
-        intakeJobId: jobId,
-        mimeType: msg.message.imageMessage?.mimetype || msg.message.documentMessage?.mimetype || 'application/octet-stream',
-        originalPath,
-        receivedAt: new Date(),
-      });
+      const buf = (await downloadMediaMessage(msg, 'buffer', {})) as Buffer;
+      const detected = await detectWaMedia(buf);
+      if (detected.lane === 'audio') {
+        await this.ingestVoiceBytes(contactKey, buf, policy.contactName);
+      } else if (
+        detected.lane === 'image' ||
+        detected.lane === 'pdf' ||
+        detected.lane === 'spreadsheet'
+      ) {
+        const localName = `wa_${Date.now()}_${randomUUID()}${detected.ext}`;
+        const originalPath = path.resolve(env.MEDIA_STORAGE_PATH, localName);
+        await mkdir(path.dirname(originalPath), { recursive: true });
+        await writeFile(originalPath, buf);
+        const declaredMime =
+          msg.message.imageMessage?.mimetype || msg.message.documentMessage?.mimetype;
+        const { jobId } = await enqueueGwenJob(
+          'document_ocr',
+          {
+            imagePath: originalPath,
+            source: 'whatsapp',
+            ...(declaredMime ? { declaredMime } : {}),
+          },
+          { jobId: randomUUID() },
+        );
+        await this.ingestItem(contactKey, {
+          kind: 'document',
+          intakeJobId: jobId,
+          mimeType: detected.mime,
+          originalPath,
+          receivedAt: new Date(),
+        });
+      } else {
+        await db.insert(auditLogs).values({
+          action: 'INTAKE_UNSUPPORTED_MIME',
+          actor: 'STACY_AGENT',
+          metadata: { mime: detected.mime, contactKey },
+        });
+        await sendDirectTelegramAlert(
+          `🚨 *WhatsApp media skipped*\nMIME \`${detected.mime}\` is not image/pdf/sheet/audio.`,
+        );
+      }
       if (text) {
         await this.ingestItem(contactKey, { kind: 'text', body: text, receivedAt: new Date() });
       }
+      if (policy.policyType === 'INSTANT_ALERT') await this.flushBurst(contactKey);
       return;
     }
 
     if (text) {
       await this.ingestItem(contactKey, { kind: 'text', body: text, receivedAt: new Date() });
+      if (policy.policyType === 'INSTANT_ALERT') await this.flushBurst(contactKey);
     }
+  }
+
+  private static async ingestVoiceBytes(
+    contactKey: string,
+    buf: Buffer,
+    senderTerms: string,
+  ): Promise<void> {
+    const sourcePath = path.resolve(env.MEDIA_STORAGE_PATH, `../voice/wa_${Date.now()}_${randomUUID()}.ogg`);
+    await mkdir(path.dirname(sourcePath), { recursive: true });
+    await writeFile(sourcePath, buf);
+    const result = await VoiceWhisperTool.transcribe(sourcePath, [senderTerms]);
+    await this.ingestItem(contactKey, {
+      kind: 'voice',
+      transcript: result.transcript,
+      sourcePath,
+      timedOut: result.timedOut,
+      receivedAt: new Date(),
+    });
   }
 }
 
-function topicAllowed(text: string, allowedTopics: string[]): boolean {
-  if (allowedTopics.length === 0) return false;
-  const lower = text.toLowerCase();
-  return allowedTopics.some((topic) => lower.includes(topic.toLowerCase()));
-}
-
 export async function startStacyWhatsApp(): Promise<void> {
+  StacyCommsAgent.startSessionWatch();
   await mkdir(env.WHATSAPP_AUTH_DIR, { recursive: true });
   const { state, saveCreds } = await useMultiFileAuthState(env.WHATSAPP_AUTH_DIR);
   const { version } = await fetchLatestBaileysVersion();
@@ -293,6 +317,9 @@ export async function startStacyWhatsApp(): Promise<void> {
 
   socket.ev.on('creds.update', saveCreds);
   socket.ev.on('connection.update', async (update) => {
+    if (update.connection !== 'close') {
+      StacyCommsAgent.onWhatsAppHeartbeat();
+    }
     if (update.qr) {
       const png = await QRCode.toBuffer(update.qr, { type: 'png' });
       StacyCommsAgent.onQrPng(png);

@@ -1,0 +1,35 @@
+{
+  "comment": "Taxonomy only. Real scans stay in gitignored demo data/. Never copy GSTIN, phones, or totals here.",
+  "workflow": "W3",
+  "burst": "InboundBurstSchema — text | document stub | voice. No OCR fields, no totals.",
+  "lanes": [
+    {
+      "kind": "text",
+      "examples": ["Hinglish order lines", "forwarded catalogue captions"],
+      "path": "BurstTextItem. Financial intent (balance/kitna/baki) is HITL at any confidence."
+    },
+    {
+      "kind": "voice",
+      "examples": ["WhatsApp Ptt .ogg", "WhatsApp Audio .ogg"],
+      "path": "W10 whisper.cpp before the Gwen turn. Transcript or timeout stub. Spoken approve is not an approval."
+    },
+    {
+      "kind": "document",
+      "mimeLane": "image",
+      "examples": [
+        "phone photo of a tax invoice",
+        "handwritten production challan",
+        "job-work spreadsheet screenshot",
+        "product-only photo",
+        "chat screenshot"
+      ],
+      "path": "Persist original, enqueue W1 P2, inject stub (intakeJobId + detected MIME). Chat screenshots and product photos still HITL when Zod/Ben fail."
+    },
+    {
+      "kind": "document",
+      "mimeLane": "pdf",
+      "examples": ["vendor tax invoice PDF", "certificate of origin", "air waybill"],
+      "path": "Same stub. CPU PDF lane when present; do not load qwen2.5vl because a PDF failed Zod. documentType OTHER/UNKNOWN is HITL — do not infer TAX_INVOICE."
+    }
+  ]
+}

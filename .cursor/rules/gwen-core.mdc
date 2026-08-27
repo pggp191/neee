@@ -61,6 +61,16 @@ if (Math.abs(computed.grandTotal - extracted.totalAmount.value) > 0.50) {
   `execFile` argv, never `detached`, timeouts, PID set, tree-kill on hang/shutdown (`File 10.md` §5).
 - Do not hold a P1/WhatsApp reply for W1 OCR. Burst stubs (`InboundBurstSchema`); W1 completes
   as Telegram HITL. Voice transcribes (or times out) **before** the Gwen turn.
+- Password login is `POST /api/auth/login` (argon2id). Session JWT has no `targetInvoiceId`.
+  Never a PIN. `POST /api/auth/link-telegram` binds `users.telegram_user_id` (numeric user id,
+  not `TELEGRAM_ADMIN_CHAT_ID`). `GET /api/auth/me` returns email/role/`telegramUserId` (null
+  if unlinked) and never `password_hash`. `POST /api/compose` is W6 (Phin then Ferb); amounts
+  come from the invoice row, never from the brief. `POST /api/vault` is W7 (Ben parameterized
+  reads; clerks only `INVOICE_STATUS` of own rows). `POST /api/research` is W9 (Tom wrap).
+  `POST /api/query` is W11 (Grey then Ben readonly, admin). `POST /api/chat` is W5
+  (admin|clerk; Grey/Jarvis hops admin-only). `POST /api/reconcile` is File 10
+  Jarvis (admin, read-only) and is not the W1 ₹0.50 HITL gate. `POST /api/invoices/:id/reject`
+  is admin + invoice scope; pending + `updated_at` lock; no Tally.
 
 ## Cascading weak AI (File 12) routes; it never answers
 Tier 0 regex → Tier 1 MiniLM ONNX (CPU) → pgvector k-NN → Tier 2 Ollama.

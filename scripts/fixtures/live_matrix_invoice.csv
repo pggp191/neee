@@ -1,0 +1,9 @@
+Vendor,Sharma Logistics Pvt Ltd
+Date,26/08/2026
+Invoice No,2026-27/PUR/0142
+TAX INVOICE
+Vendor GSTIN,27AABCS1234A1Z5
+Buyer GSTIN,27AAACR5055K1Z7
+Item,Qty,Rate,Amount,GST %
+Freight,2,50000,100000,18
+Grand Total,118000

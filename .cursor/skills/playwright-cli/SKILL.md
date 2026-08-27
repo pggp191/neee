@@ -41,6 +41,7 @@ running terminal before opening.
 | `RecordTable` | pending vs approved tags, admin Sync Batch visible, clerk cannot export |
 | `RecordEditPage` | image \| form split, save triggers recompute, expired JWT dead-end |
 | `CompositionPage` | numbers were supplied, not typed as invented totals |
+| `GroundingPage` | Vault / Research tabs; Grey and Reconcile hidden for clerks; no Tally send |
 | layout / CSS | desktop **and** a `--mobile` (or `--device`) pass |
 
 A screenshot alone is not verification. Click, type, submit, and read `console` + failed `requests`.

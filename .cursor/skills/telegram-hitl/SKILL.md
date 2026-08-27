@@ -20,7 +20,7 @@ Zod: `packages/shared/src/schemas/telegram.ts`. RBAC: `middleware/rbac.ts`.
 File 04 labels Approve as "Approve to ERP". **That wording is illegal.** Buttons are:
 
 - `[✅ Approve]` — `status='approved'` only. No Tally, no `TALLY_SYNC_VOUCHER`, no `:9000`.
-- `[❌ Reject]` — `status='rejected'` + `audit_logs`.
+- `[❌ Reject]` — `status='rejected'` + `audit_logs`. Same from PWA `POST /api/invoices/:id/reject` (admin, `expectedUpdatedAt`). Never Tally.
 - `[✏️ Edit in PWA]` — 15-minute JWT magic link scoped to **that** invoice id + role.
 
 ```

@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Gwen System Inventory Audit — 27 Aug 2026</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --surface: #1a2129;
+      --surface-2: #232c36;
+      --text: #e8eef4;
+      --muted: #9aa8b5;
+      --line: #2d3945;
+      --live: #3d9a6b;
+      --live-bg: rgba(61, 154, 107, 0.14);
+      --partial: #c9a227;
+      --partial-bg: rgba(201, 162, 39, 0.14);
+      --gated: #6b8cae;
+      --gated-bg: rgba(107, 140, 174, 0.16);
+      --warn: #d97706;
+      --warn-bg: rgba(217, 119, 6, 0.14);
+      --fail: #c94c4c;
+      --fail-bg: rgba(201, 76, 76, 0.14);
+      --accent: #5b9fd4;
+      --mono: "Cascadia Mono", "SF Mono", Consolas, monospace;
+      --sans: "Segoe UI", system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+    }
+    a { color: var(--accent); }
+    header.hero {
+      padding: 40px 32px 28px;
+      border-bottom: 1px solid var(--line);
+      background: var(--surface);
+    }
+    header.hero h1 { margin: 0 0 8px; font-size: 28px; font-weight: 650; }
+    header.hero p { margin: 0; color: var(--muted); max-width: 880px; }
+    .meta { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 8px; }
+    nav.toc {
+      position: sticky; top: 0; z-index: 5;
+      background: var(--surface);
+      border-bottom: 1px solid var(--line);
+      padding: 10px 32px;
+      display: flex; flex-wrap: wrap; gap: 12px 18px;
+      font-size: 13px;
+    }
+    nav.toc a { color: var(--muted); text-decoration: none; }
+    nav.toc a:hover { color: var(--text); }
+    main { padding: 28px 32px 80px; max-width: 1180px; }
+    h2 { font-size: 20px; margin: 36px 0 12px; padding-top: 8px; }
+    h3 { font-size: 16px; margin: 24px 0 8px; }
+    p { margin: 0 0 12px; }
+    .lead { font-size: 16px; max-width: 820px; }
+    .badge {
+      display: inline-block;
+      font-size: 11px; font-weight: 650; letter-spacing: 0.04em;
+      text-transform: uppercase;
+      padding: 3px 8px; border-radius: 4px;
+    }
+    .b-live { color: var(--live); background: var(--live-bg); }
+    .b-partial { color: var(--partial); background: var(--partial-bg); }
+    .b-gated { color: var(--gated); background: var(--gated-bg); }
+    .b-warn { color: var(--warn); background: var(--warn-bg); }
+    .b-fail { color: var(--fail); background: var(--fail-bg); }
+    .b-info { color: var(--accent); background: rgba(91, 159, 212, 0.14); }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 12px;
+      margin: 20px 0 8px;
+    }
+    .stat {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      padding: 14px 16px;
+    }
+    .stat .n { font-size: 26px; font-weight: 650; font-variant-numeric: tabular-nums; }
+    .stat .l { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      margin: 12px 0 20px;
+      background: var(--surface);
+    }
+    th, td {
+      text-align: left;
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--line);
+      vertical-align: top;
+    }
+    th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.03em; }
+    tr:hover td { background: var(--surface-2); }
+    code, .mono { font-family: var(--mono); font-size: 0.92em; }
+    pre {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.45;
+    }
+    .callout {
+      border-left: 3px solid var(--accent);
+      background: var(--surface);
+      padding: 12px 16px;
+      margin: 16px 0;
+    }
+    .callout.warn { border-color: var(--warn); }
+    .callout.fail { border-color: var(--fail); }
+    .callout.ok { border-color: var(--live); }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 860px) { .grid-2 { grid-template-columns: 1fr; } nav.toc, header.hero, main { padding-left: 16px; padding-right: 16px; } }
+    ul { margin: 0 0 12px; padding-left: 20px; }
+    li { margin: 4px 0; }
+    footer { color: var(--muted); font-size: 12px; margin-top: 48px; }
+  </style>
+</head>
+<body>
+  <header class="hero">
+    <h1>Gwen system inventory audit</h1>
+    <p>
+      Independent check of the 27 Aug 2026 “verified &amp; live” inventory against
+      the repository, the operating law (<code>CLAUDE.md</code> / <code>Architecture.md</code> / Files 01–14),
+      and the running workstation. This is a build-and-ops audit, not a promotion of
+      gated features.
+    </p>
+    <div class="meta">
+      <span class="badge b-info">Audited 2026-08-27 22:41 IST</span>
+      <span class="badge b-live">71/71 unit tests</span>
+      <span class="badge b-live">Backend typecheck clean</span>
+      <span class="badge b-partial">Code live ≠ channel live</span>
+      <span class="badge b-warn">Inventory overstated agents</span>
+    </div>
+  </header>
+  <nav class="toc">
+    <a href="#verdict">Verdict</a>
+    <a href="#redis">Redis</a>
+    <a href="#inventory">Inventory vs reality</a>
+    <a href="#ingest">Ingest</a>
+    <a href="#money">Money &amp; GST</a>
+    <a href="#agents">Agents</a>
+    <a href="#api">HTTP &amp; PWA</a>
+    <a href="#security">Security</a>
+    <a href="#gated">Gated</a>
+    <a href="#gaps">Open gaps</a>
+    <a href="#ops">Day-to-day ops</a>
+  </nav>
+  <main>
+    <h2 id="verdict">1. Verdict</h2>
+    <p class="lead">
+      The core ERP loop is built and running: PostgreSQL 16 + pgvector, Redis 7 + BullMQ,
+      Fastify on <code>127.0.0.1:3000</code>, the PWA on <code>:5173</code>, MIME-routed W1 intake,
+      Ben’s deterministic GST/math, W16 login, W15 dual-key training, and W2 XML export.
+      Redis is not a surprise extra — it has been a Phase 1 requirement since File 01.
+      The pasted inventory is directionally right and factually loose: test count is stale,
+      “9 specialised agents LIVE” overstates what is wired to a route or process, and
+      Telegram HITL is code-complete but operationally blocked by a placeholder bot token.
+    </p>
+    <div class="stats">
+      <div class="stat"><div class="n">71/71</div><div class="l">Backend unit tests (claimed 64/64)</div></div>
+      <div class="stat"><div class="n">19</div><div class="l">Drizzle tables (matches §12)</div></div>
+      <div class="stat"><div class="n">PONG</div><div class="l">Redis health from /health</div></div>
+      <div class="stat"><div class="n">11</div><div class="l">Unalerted outbox dead letters</div></div>
+      <div class="stat"><div class="n">0</div><div class="l">Backend tsc errors</div></div>
+      <div class="stat"><div class="n">false</div><div class="l">telegramDispatchReady</div></div>
+    </div>
+    <div class="callout ok">
+      <strong>What “LIVE” means here.</strong> A subsystem is live if (a) the TypeScript exists,
+      (b) it is reachable from a Fastify route or the BullMQ worker, and (c) the matching Docker/native
+      process is up. Unit tests prove contracts, not Ollama vision quality or a real Telegram card.
+    </div>
+
+    <h2 id="redis">2. Redis — specified from day one, not an accident</h2>
+    <p>
+      Redis is working because the architecture always required it as the BullMQ broker.
+      It is not a leftover from another stack, and it is not optional infrastructure.
+    </p>
+    <h3>2.1 Documents that mandated Redis</h3>
+    <table>
+      <thead><tr><th>Source</th><th>What it required</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><code>File 01.md</code> §1</td>
+          <td>Compose service <code>redis:7-alpine</code>, container <code>gwen-redis</code>, AOF + password, bind <code>127.0.0.1:6379</code>.</td>
+        </tr>
+        <tr>
+          <td><code>Architecture.md</code> §1 and Phase 1</td>
+          <td>Docker layer: “Redis 7 (BullMQ Priority Q)”. Phase 1: “Spin up docker-compose.yml (PostgreSQL 16 + Redis 7).”</td>
+        </tr>
+        <tr>
+          <td><code>CLAUDE.md</code> §2, §7, §9</td>
+          <td>Runtime is Fastify + Drizzle + PostgreSQL 16 + Redis 7 BullMQ. Binding to <code>0.0.0.0</code> is forbidden. Topology diagram includes Redis.</td>
+        </tr>
+        <tr>
+          <td><code>File 04.md</code></td>
+          <td>BullMQ worker + ioredis. (The file still shows a draft single queue named <code>ollama-gpu</code>; the code has since split P1/P2.)</td>
+        </tr>
+        <tr>
+          <td><code>File 09.md</code></td>
+          <td>Redis 7 container <code>gwen-redis</code>, bound to localhost.</td>
+        </tr>
+        <tr>
+          <td><code>File 13.md</code> §6</td>
+          <td>Redis unreachable at boot is <strong>fatal</strong>: no queue means no OCR and no outbox.</td>
+        </tr>
+        <tr>
+          <td><code>File 07.md</code> build order</td>
+          <td>File 01 (Postgres + Redis) before File 04 (Fastify + BullMQ worker).</td>
+        </tr>
+      </tbody>
+    </table>
+    <h3>2.2 Why it is up on this machine</h3>
+    <ol>
+      <li><code>docker-compose.yml</code> defines <code>gwen-redis</code> with <code>redis-server --appendonly yes --requirepass …</code>, healthcheck <code>PING</code>, volume <code>gwen_redis_data</code>.</li>
+      <li>AOF is intentional: a lost Redis means lost OCR jobs and lost outbox ticks.</li>
+      <li>Backend <code>queue/model_affinity.ts</code> opens <code>ioredis</code> with <code>maxRetriesPerRequest: null</code> (BullMQ requirement) and creates two queues: <code>gwen-p1</code> and <code>gwen-jobs</code>.</li>
+      <li><code>GET /health</code> calls <code>redisConnection.ping()</code> and reports <code>redis.ok</code>.</li>
+      <li>Live at audit time: container <code>gwen-redis</code> Up ~25 minutes, healthy, <code>127.0.0.1:6379</code>. Health JSON: <code>"redis":{"ok":true}</code>.</li>
+    </ol>
+    <p>
+      A later <code>docker compose up -d</code> failed with “Bind for 127.0.0.1:5432 failed: port is already allocated.”
+      That is not Redis missing — Postgres was already bound from the running <code>gwen-postgres</code> container.
+      Redis stayed healthy throughout.
+    </p>
+    <h3>2.3 What Redis is for — and what it is not</h3>
+    <table>
+      <thead><tr><th>Use</th><th>Specified?</th><th>Implemented?</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>BullMQ P1 (comms / outbox tick) and P2 (OCR)</td>
+          <td>Yes — File 04 / CLAUDE.md §8</td>
+          <td>Yes. Worker log: “P1 comms concurrency 5, P2 OCR concurrency 1.”</td>
+        </tr>
+        <tr>
+          <td>Stacy inbound burst buffer keyed on E.164</td>
+          <td>Yes — CLAUDE.md W3 / File 13</td>
+          <td><strong>No.</strong> <code>stacy_comms.ts</code> uses an in-process <code>Map</code>. A worker restart drops an in-flight burst. Spec said Redis.</td>
+        </tr>
+        <tr>
+          <td>Magic-link JWT revocation</td>
+          <td>Deferred on purpose — Gaps item 21</td>
+          <td>Not built. Replay of Approve is already a no-op via <code>AND status = 'pending'</code>.</td>
+        </tr>
+        <tr>
+          <td>Model-tag affinity grouping / starvation ceiling</td>
+          <td>Yes — CLAUDE.md §8</td>
+          <td><strong>Partial.</strong> Two queues isolate OCR from comms. There is no drain-by-model-tag scheduler and no <code>MODEL_AFFINITY_MAX_WAIT_MS</code> in code.</td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="callout">
+      <strong>Bottom line.</strong> Redis was always supposed to be built. It is built, healthy, and correctly used as the BullMQ broker.
+      Do not treat “Redis is working” as scope creep. The remaining Redis gap is Stacy’s burst buffer living in RAM instead of Redis.
+    </div>
+
+    <h2 id="inventory">3. Inventory vs reality</h2>
+    <p>Status key: <span class="badge b-live">Live</span> process + code + contract;
+      <span class="badge b-partial">Partial</span> code exists, not fully wired or ops-blocked;
+      <span class="badge b-gated">Gated</span> specified off until evidence;
+      <span class="badge b-fail">Missing / overclaim</span>.</p>
+    <table>
+      <thead>
+        <tr><th>Inventory claim</th><th>Audit</th><th>Evidence</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Storage &amp; DB — PostgreSQL 16 + pgvector, 19 tables</td>
+          <td><span class="badge b-live">Live</span></td>
+          <td><code>gwen-postgres</code> healthy. <code>schema.ts</code> has 19 <code>pgTable</code>s, matching CLAUDE.md §12 and <code>restore_db.ps1</code> <code>$CriticalTables</code>. HNSW indexes for 384-dim vectors are in migration <code>0000_aberrant_ben_parker.sql</code>.</td>
+        </tr>
+        <tr>
+          <td>Queue &amp; broker — Redis 7 + BullMQ P1/P2</td>
+          <td><span class="badge b-live">Live</span></td>
+          <td>See §2. Worker process running. Lanes: <code>gwen-p1</code> vs <code>gwen-jobs</code>.</td>
+        </tr>
+        <tr>
+          <td>Core HTTP API — Fastify <code>:3000</code></td>
+          <td><span class="badge b-live">Live</span></td>
+          <td><code>GET /health</code> returned <code>status: ok</code>, Postgres ok, Redis ok, clock skew 0 ms. Several leftover <code>tsx watch</code> API processes exist; one hit <code>EADDRINUSE</code>.</td>
+        </tr>
+        <tr>
+          <td>Frontend PWA — React + Vite + Ant Design <code>:5173</code></td>
+          <td><span class="badge b-live">Live</span></td>
+          <td>Vite returned HTTP 200. Routes: <code>/</code>, <code>/scan</code>, <code>/compose</code> (omitted from the inventory), <code>/training-review</code>, <code>/gates</code>, <code>/invoices/:id</code>.</td>
+        </tr>
+        <tr>
+          <td>Ingestion router — magic bytes via file-type</td>
+          <td><span class="badge b-live">Live</span></td>
+          <td><code>mime_router.ts</code> + tests. Upload and WA inbound detect MIME from bytes, log <code>INTAKE_MIME_MISMATCH</code>.</td>
+        </tr>
+        <tr>
+          <td>Digital PDF lane — pdfjs-dist, CPU</td>
+          <td><span class="badge b-live">Live</span></td>
+          <td>Tests cover char floor, page cap 20, no GST constant, table clustering. “&lt;50ms” is a lab observation, not a CI assertion.</td>
+        </tr>
+        <tr>
+          <td>Spreadsheet lane — exceljs / csv-parse</td>
+          <td><span class="badge b-live">Live</span></td>
+          <td>Cached formulas only; OLE <code>.xls</code> rejected; Grey does not import spreadsheet parsers (tested).</td>
+        </tr>
+        <tr>
+          <td>Vision lane — sharp → Stark VL</td>
+          <td><span class="badge b-partial">Partial</span></td>
+          <td>Preprocessor + Stark agent + W1 vision lane are in code and on P2. Live OCR quality depends on native Ollama <code>qwen2.5vl:7b</code>, which this audit did not call.</td>
+        </tr>
+        <tr>
+          <td>Arithmetic &amp; GST — Ben vault</td>
+          <td><span class="badge b-live">Live</span></td>
+          <td>Pass-2, approve gate, FY voucher XML, GSTIN preprocess, ₹0.50, Bill of Supply vs Tax Invoice — covered by unit tests. No LLM arithmetic.</td>
+        </tr>
+        <tr>
+          <td>9 specialised agents + Whisper “LIVE”</td>
+          <td><span class="badge b-fail">Overclaim</span></td>
+          <td>All nine files exist. Only Gwen (W6 hops), Stark (W1), Ben (math/export/Grey execute), Stacy (library + unused worker entry), Phin/Ferb (compose) are on a live path. Jarvis, Tom, Grey have no Fastify route. Whisper binary is not in the repo. See §6.</td>
+        </tr>
+        <tr>
+          <td>SQL safety AST guard</td>
+          <td><span class="badge b-partial">Partial</span></td>
+          <td><code>sql_guard/parser.ts</code> + allowlist exist. Ben can execute on <code>gwen_readonly</code> with BEGIN/ROLLBACK. Grey’s own <code>draftAndGuard</code> returns empty <code>rows</code> and never calls Ben. No HTTP surface for W11.</td>
+        </tr>
+        <tr>
+          <td>Security &amp; RBAC — argon2id, JWT jti, guards</td>
+          <td><span class="badge b-live">Live</span></td>
+          <td>Login, <code>/api/auth/me</code>, <code>requireRole</code>, <code>requireInvoiceScope</code>, <code>verifyTelegramActor</code>, webhook secret unconditional. Gaps remain: unpaginated invoice list, leftover foreign container.</td>
+        </tr>
+        <tr>
+          <td>Telegram HITL gateway</td>
+          <td><span class="badge b-partial">Ops-blocked</span></td>
+          <td>Cards, callbacks, magic links, DLQ direct alert are implemented. Health: <code>telegramDispatchReady: false</code> — BotFather token still a placeholder. 11 unalerted dead letters.</td>
+        </tr>
+        <tr>
+          <td>W15 dual-key training queue</td>
+          <td><span class="badge b-live">Live</span></td>
+          <td>Verify refuses self-verify in code and tests. PWA <code>/training-review</code>. No training-reject HTTP (unverified rows are left as evidence, which matches law).</td>
+        </tr>
+        <tr>
+          <td>64/64 tests, 0 typecheck errors</td>
+          <td><span class="badge b-partial">Stale number</span></td>
+          <td>This audit: <strong>71 pass / 0 fail</strong> (12 files, 28 suites). Backend <code>tsc --noEmit</code> clean. The “64” figure is an older run.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2 id="ingest">4. Document ingestion (W1)</h2>
+    <h3>4.1 Magic-byte router</h3>
+    <p>
+      <code>packages/backend/src/ingest/mime_router.ts</code> routes on detected MIME, never the
+      filename. PDF never goes to the vision lane from this router. Legacy OLE Compound
+      (<code>.xls</code>) is refused so Excel formulas are never evaluated. A declared-vs-detected
+      mismatch writes <code>audit_logs.action = INTAKE_MIME_MISMATCH</code>.
+    </p>
+    <h3>4.2 PDF CPU lane</h3>
+    <ul>
+      <li>Text density floor <code>PDF_TEXT_MIN_CHARS_PER_PAGE</code> (default 50) — a stamp or page number cannot fake born-digital.</li>
+      <li>Page cap <code>PDF_MAX_PAGES = 20</code> before parse — sharp’s 268MP guard is per image, not per PDF.</li>
+      <li>Thin text + embedded raster → <code>PDF_SCAN</code> (then Stark), not <code>PDF_TEXT</code>.</li>
+      <li><code>documentType</code> is read from page words. Zero tax does not invent <code>BILL_OF_SUPPLY</code>.</li>
+    </ul>
+    <h3>4.3 Spreadsheet lane</h3>
+    <p>
+      exceljs / csv-parse on CPU. Cached formula results are observed data. A formula with no
+      cached result is refused as a stored total. Grey does not import these parsers (tested).
+    </p>
+    <h3>4.4 Vision lane</h3>
+    <p>
+      <code>ImagePreprocessor.normaliseForOcr()</code> (sharp: EXIF rotate, max edge 1920, retry 2560)
+      returns a buffer; the original upload is kept. Stark posts to Ollama with <code>format: json</code>
+      and must not compute GST. Pass 2 is Ben. This path is on BullMQ P2 via <code>runW1Intake</code>.
+      Live VL accuracy was not re-measured in this audit.
+    </p>
+    <h3>4.5 PWA upload → job trace</h3>
+    <p>
+      <code>POST /api/invoices/upload</code> (admin|clerk) saves the original, enqueues
+      <code>document_ocr</code>, returns <code>intakeJobId</code>. Clerks may poll
+      <code>GET /api/ingest/jobs/:jobId</code> only when <code>createdByUserId</code> matches.
+    </p>
+
+    <h2 id="money">5. Accounting &amp; neuro-symbolic invariants (Ben)</h2>
+    <table>
+      <thead><tr><th>Invariant</th><th>Where</th><th>Tested?</th></tr></thead>
+      <tbody>
+        <tr><td>GSTIN trim/uppercase, 15-char regex</td><td><code>GstinFieldSchema</code></td><td>Yes — gstin.test.ts</td></tr>
+        <tr><td>Tax type from GSTIN state codes; missing → UNKNOWN → HITL</td><td><code>determineTaxType()</code></td><td>Yes</td></tr>
+        <tr><td>Never <code>const GST = 0.18</code></td><td>ingest + Ben</td><td>Yes — source scan test</td></tr>
+        <tr><td>₹0.50 Pass 2 vs observed total</td><td><code>pass2Extracted</code></td><td>Yes</td></tr>
+        <tr><td>Zero-tax Tax Invoice is HITL; Bill of Supply only if labelled</td><td><code>isZeroTaxAcceptable()</code></td><td>Yes</td></tr>
+        <tr><td>Approve recomputes after human GSTINs</td><td><code>prepareInvoiceApproval</code></td><td>Yes</td></tr>
+        <tr><td>Tally XML: VOUCHERKEY, FY partition, entity escape, CGST/SGST vs IGST</td><td>Ben export</td><td>Yes — XML unit tests</td></tr>
+        <tr><td>Voucher numbers from locked <code>voucher_sequences</code>, not a Postgres SEQUENCE</td><td>schema + Ben</td><td>Schema confirmed; no live Tally post in this audit</td></tr>
+        <tr><td>Approve does not enqueue Tally</td><td>server approve + outbox enum</td><td>Outbox types are Telegram/WhatsApp only</td></tr>
+        <tr><td>INR display via <code>formatInr()</code></td><td>PWA RecordTable, ApprovalCard, Composition, W15 diffs</td><td>Code confirmed</td></tr>
+      </tbody>
+    </table>
+    <p>
+      Gaps item 12 is still partly open: there is no 20-invoice golden fixture file, but the
+      money path now has real unit tests (Pass 2, GSTIN, XML). That is stronger than the 2026-08-25
+      “no test strategy” note.
+    </p>
+
+    <h2 id="agents">6. Agents, queues, and what “LIVE” actually means</h2>
+    <table>
+      <thead><tr><th>Agent / tool</th><th>File</th><th>Wired to</th><th>Audit</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>Gwen</td>
+          <td><code>gwen_router.ts</code></td>
+          <td>W6 compose: 1 retry + hop cap via <code>nextDelegation()</code></td>
+          <td><span class="badge b-partial">Partial</span> No general W5 chat HTTP. Hop machinery exists and is used on Phin→Ferb.</td>
+        </tr>
+        <tr>
+          <td>Stark</td>
+          <td><code>stark_vision.ts</code></td>
+          <td>W1 vision lane on P2</td>
+          <td><span class="badge b-live">Code live</span> Needs Ollama VL.</td>
+        </tr>
+        <tr>
+          <td>Ben</td>
+          <td><code>ben_vault.ts</code></td>
+          <td>W1 Pass 2, approve, W2 export, Grey execute helper</td>
+          <td><span class="badge b-live">Live</span></td>
+        </tr>
+        <tr>
+          <td>Stacy</td>
+          <td><code>stacy_comms.ts</code> + <code>stacy_worker.ts</code></td>
+          <td>Outbox WhatsApp send; Baileys session is a separate PM2 app</td>
+          <td><span class="badge b-partial">Partial</span> Library + policy + burst coalescer exist. Burst is in-memory. No <code>stacy_worker</code> process in this session. Unknown numbers → HITL, not AUTO_REPLY.</td>
+        </tr>
+        <tr>
+          <td>Phin + Ferb</td>
+          <td><code>phin_writer.ts</code>, <code>ferb_lang.ts</code></td>
+          <td><code>POST /api/compose</code> + PWA <code>/compose</code></td>
+          <td><span class="badge b-live">Wired</span> Amounts from invoice row, never OCR. Inventory omitted this page.</td>
+        </tr>
+        <tr>
+          <td>Jarvis</td>
+          <td><code>jarvis_auditor.ts</code></td>
+          <td>None</td>
+          <td><span class="badge b-fail">Library only</span> Strips <code>&lt;think&gt;</code>, refuses to compute diffs (TypeScript does). No route, no worker job.</td>
+        </tr>
+        <tr>
+          <td>Tom</td>
+          <td><code>tom_scout.ts</code></td>
+          <td>None</td>
+          <td><span class="badge b-fail">Library only</span> SSRF before and after redirects, wrap-untrusted helper, DuckDuckGo HTML search. No Chrome. No HTTP.</td>
+        </tr>
+        <tr>
+          <td>Grey</td>
+          <td><code>grey_coder.ts</code> + <code>sql_guard/</code></td>
+          <td>Not called from server</td>
+          <td><span class="badge b-partial">Guard live, agent idle</span> AST rejects non-SELECT, comments, CROSS JOIN, comma joins, off-allowlist tables. <code>draftAndGuard</code> does not execute. Ben’s <code>executeGeneratedSelect</code> is unused from Grey.</td>
+        </tr>
+        <tr>
+          <td>Whisper.cpp</td>
+          <td><code>voice_whisper.ts</code></td>
+          <td>Stacy voice items (when Stacy runs)</td>
+          <td><span class="badge b-fail">Binary missing</span> Lifecycle (execFile, timeouts, PID set, taskkill) is in code. <code>infra/bin/</code> has no whisper binary or ggml model in this tree.</td>
+        </tr>
+        <tr>
+          <td>Weak-AI / MiniLM ONNX</td>
+          <td>—</td>
+          <td>Gated flags + tables only</td>
+          <td><span class="badge b-gated">Not built</span> No <code>weak_ai/</code> package. No <code>.onnx</code> files. <code>WEAK_AI_KNN_TIMEOUT_MS</code> is env-only; no <code>SET LOCAL</code> query exists.</td>
+        </tr>
+      </tbody>
+    </table>
+    <h3>6.1 Queue isolation (real) vs model affinity (not yet)</h3>
+    <p>
+      Two BullMQ queues is the important safety property: a 6GB VL job cannot stall Telegram
+      ticks. That is implemented and tested. CLAUDE.md §8 also requires grouping jobs by
+      <em>model tag</em> and a starvation ceiling. <code>model_affinity.ts</code> does not do that
+      grouping; the filename is ahead of the scheduler.
+    </p>
+    <h3>6.2 PM2 vs this session</h3>
+    <p>
+      <code>ecosystem.config.cjs</code> defines four apps: backend, outbox worker, Stacy WhatsApp, PWA preview.
+      This session is running Fastify (tsx watch), the outbox/OCR worker (tsx watch), and Vite :5173.
+      Stacy’s Baileys process is not running. That is expected for a clerk/admin PWA day; it is not
+      “WhatsApp LIVE.”
+    </p>
+
+    <h2 id="api">7. HTTP API and PWA</h2>
+    <h3>7.1 Routes that exist</h3>
+    <table>
+      <thead><tr><th>Method</th><th>Path</th><th>RBAC</th><th>Workflow</th></tr></thead>
+      <tbody>
+        <tr><td>GET</td><td><code>/health</code></td><td>none</td><td>Postgres, Redis, clock skew, DLQ count, Telegram dispatch readiness</td></tr>
+        <tr><td>POST</td><td><code>/api/auth/login</code></td><td>authenticator</td><td>W16 argon2id, session JWT without <code>targetInvoiceId</code></td></tr>
+        <tr><td>GET</td><td><code>/api/auth/me</code></td><td>admin|clerk</td><td>email, role, telegramUserId; never password_hash</td></tr>
+        <tr><td>POST</td><td><code>/api/auth/link-telegram</code></td><td>admin|clerk</td><td>bind numeric from.id; 409 on collision</td></tr>
+        <tr><td>POST</td><td><code>/api/invoices/upload</code></td><td>admin|clerk</td><td>W1 enqueue P2</td></tr>
+        <tr><td>GET</td><td><code>/api/invoices</code></td><td>admin|clerk</td><td>Clerk scoped to own rows. <strong>No pagination.</strong></td></tr>
+        <tr><td>GET</td><td><code>/api/invoices/:id</code></td><td>+ invoice scope</td><td>W4 editor load</td></tr>
+        <tr><td>POST</td><td><code>/api/invoices/:id/approve</code></td><td>admin + scope</td><td>Ben recompute, optimistic lock, optional training pair, status=approved only</td></tr>
+        <tr><td>POST</td><td><code>/api/invoices/export-tally</code></td><td>admin</td><td>W2; TALLY_SYNC_ENABLED currently false → XML download</td></tr>
+        <tr><td>POST</td><td><code>/api/compose</code></td><td>admin|clerk</td><td>W6 Phin then Ferb</td></tr>
+        <tr><td>GET</td><td><code>/api/training/unverified</code></td><td>admin</td><td>W15</td></tr>
+        <tr><td>POST</td><td><code>/api/training/:id/verify</code></td><td>admin</td><td>dual-key; SQL also has <code>ne(editedBy)</code></td></tr>
+        <tr><td>GET</td><td><code>/api/gates</code></td><td>admin</td><td>counts only; cannot flip WEAK_AI_ENABLED</td></tr>
+        <tr><td>GET</td><td><code>/api/ingest/jobs/:jobId</code></td><td>admin|clerk</td><td>BullMQ progress; clerk ownership</td></tr>
+        <tr><td>POST</td><td><code>/webhooks/telegram</code></td><td>secret + actor</td><td>Approve / Reject with pending guard</td></tr>
+      </tbody>
+    </table>
+    <h3>7.2 Deliberate or real API holes</h3>
+    <ul>
+      <li><strong>No HTTP Reject.</strong> Reject exists on the Telegram callback only. The PWA editor’s close control does not call a reject API.</li>
+      <li><strong>No save-without-approve.</strong> W4 “save corrections then human Approve” is collapsed into admin <code>POST …/approve</code>. A clerk with a magic link cannot persist edits; the UI says they still need a Telegram Approve tap. That matches “clerk cannot approve” and is stricter than a draft-save.</li>
+      <li><strong>No W7/W9/W11 HTTP.</strong> Vault questions, Tom, Grey, Jarvis are not product endpoints yet.</li>
+      <li><strong>Unpaginated ledger list</strong> — API quality / performance warning once invoice volume grows.</li>
+      <li><strong>Health is a probe, not File 13 onReady.</strong> It does not fail the process on missing <code>vector</code> extension, pending migrations, or unread <code>gwen_readonly</code> grants. Redis/Postgres pings are there; Ollama and WhatsApp session are not.</li>
+    </ul>
+    <h3>7.3 PWA pages</h3>
+    <table>
+      <thead><tr><th>Route</th><th>Inventory</th><th>Notes</th></tr></thead>
+      <tbody>
+        <tr><td><code>/</code> Ledger</td><td>Listed</td><td>Status tags, confidence, admin Sync Batch / Download XML. Sums in TypeScript via <code>formatInr</code>.</td></tr>
+        <tr><td><code>/scan</code></td><td>Listed</td><td>Camera + file + job poll.</td></tr>
+        <tr><td><code>/invoices/:id</code></td><td>Listed</td><td>Split image/form. Approve posts <code>expectedUpdatedAt</code>. Optimistic lock uses millisecond truncation against Postgres.</td></tr>
+        <tr><td><code>/training-review</code></td><td>Listed</td><td>Admin-only menu item.</td></tr>
+        <tr><td><code>/gates</code></td><td>Listed</td><td>Read-only telemetry.</td></tr>
+        <tr><td><code>/compose</code></td><td><strong>Omitted</strong></td><td>W6 is built and in the nav.</td></tr>
+      </tbody>
+    </table>
+    <p>
+      This audit confirmed Vite 200 and API health. It did not click CameraScanner, Approve, or
+      export in a browser (no browser-tool pass on this turn).
+    </p>
+
+    <h2 id="security">8. Security, RBAC, Telegram</h2>
+    <table>
+      <thead><tr><th>Control</th><th>Result</th></tr></thead>
+      <tbody>
+        <tr><td>Mutating routes have <code>requireRole</code> except login</td><td>Pass</td></tr>
+        <tr><td>Invoice item routes use <code>requireInvoiceScope</code></td><td>Pass (get + approve)</td></tr>
+        <tr><td>Webhook secret unconditional + <code>verifyTelegramActor</code></td><td>Pass</td></tr>
+        <tr><td>Status updates <code>AND status = 'pending'</code></td><td>Pass (Telegram + PWA approve)</td></tr>
+        <tr><td>Postgres/Redis bound 127.0.0.1</td><td>Pass in compose</td></tr>
+        <tr><td>Tom SSRF before and after redirects</td><td>Pass in library (unused)</td></tr>
+        <tr><td>Uploads: original kept; MIME from magic bytes</td><td>Pass</td></tr>
+        <tr><td>Dead-letter alert has no customer phone</td><td>Pass (entity id + event type)</td></tr>
+        <tr><td>Telegram operational token</td><td><strong>Fail ops</strong> — placeholder; cards cannot send</td></tr>
+        <tr><td>Unalerted dead letters</td><td><strong>11</strong> — backlog while token is fake</td></tr>
+        <tr><td>Foreign container <code>gupta-erp-server</code> on <code>0.0.0.0:8000</code></td><td>Warning — not Gwen; unhealthy; public bind</td></tr>
+      </tbody>
+    </table>
+    <p>
+      Approximate OWASP-style score for <em>Gwen’s own code</em> on the checklist: high 80s.
+      Deduct for ops (Telegram placeholder + DLQ backlog) and for the unpaginated list / no HTTP reject.
+      Do not treat Jarvis/Tom as “secure in production” until they have routes and tests.
+    </p>
+
+    <h2 id="gated">9. Gated features — inventory is correct</h2>
+    <table>
+      <thead><tr><th>Feature</th><th>State</th><th>Audit note</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>Weak-AI intent classifier</td>
+          <td><code>WEAK_AI_ENABLED=false</code></td>
+          <td>Stronger than “disabled flag”: the cascade package and ONNX weights are absent. Tables <code>intent_embeddings</code> / <code>weak_ai_decisions</code> are ready. Gates dashboard will show null accuracy until labelled shadow rows exist.</td>
+        </tr>
+        <tr>
+          <td>Layout template caching</td>
+          <td><code>TEMPLATE_MATCHING_ENABLED=false</code></td>
+          <td>Table exists, <code>is_active</code> defaults false. No matcher module in this tree.</td>
+        </tr>
+        <tr>
+          <td>Offline QLoRA distillation</td>
+          <td>Scripts ready</td>
+          <td><code>scripts/train_agent_adapter.py</code> / <code>eval_adapter.py</code> exist. No <code>data/golden_set.jsonl</code>. <code>scripts/fixtures/golden_set.example.jsonl</code> is an example only. MIN_TRAINING_SAMPLES still 200 verified rows.</td>
+        </tr>
+        <tr>
+          <td>Direct Tally real-time sync</td>
+          <td>Prohibited / flag off</td>
+          <td><code>TALLY_SYNC_ENABLED</code> defaults false. Approve never enqueues Tally. Export is manual batch. This is law, not a missing feature.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2 id="gaps">10. Still-open Gaps.md items (and new findings)</h2>
+    <h3>Still open from Gaps and Next Steps.md</h3>
+    <ul>
+      <li><strong>P1-8</strong> — <code>knowledge_ledgers</code> has no company/state scope. Multi-company Tally GUIDs will collide.</li>
+      <li><strong>P1-9</strong> — Golden set still does not exist at <code>data/golden_set.jsonl</code>.</li>
+      <li><strong>P1-17</strong> — sql_guard and model_affinity <em>files</em> exist; Grey HTTP and true model-tag affinity do not. Bounding-box crops for exemplars were not verified as populated.</li>
+      <li><strong>P1-18</strong> — Weak-AI cannot be calibrated; cascade is not implemented.</li>
+      <li><strong>P2-11</strong> — No <code>GET /metrics</code> history (P1/P2 latency, swap counter). Health is a snapshot.</li>
+      <li><strong>P2-14</strong> — Cloudflare tunnel route allowlist still unspecified in ops docs.</li>
+      <li><strong>P2-15</strong> — NSSM commands still not in File 01.</li>
+    </ul>
+    <h3>New findings this audit</h3>
+    <table>
+      <thead><tr><th>Sev</th><th>Finding</th></tr></thead>
+      <tbody>
+        <tr><td><span class="badge b-warn">Warning</span></td><td>Inventory “9 agents LIVE” and “64/64 tests” will mislead a handover. Use 71 tests and the agent wiring table in §6.</td></tr>
+        <tr><td><span class="badge b-warn">Warning</span></td><td>Telegram placeholder + 11 unalerted dead letters. Cards and DLQ alerts cannot send until BotFather token + numeric chat id + linked <code>users.telegram_user_id</code>.</td></tr>
+        <tr><td><span class="badge b-warn">Warning</span></td><td>Stacy burst buffer is RAM, not Redis. Contradicts CLAUDE.md W3.</td></tr>
+        <tr><td><span class="badge b-warn">Warning</span></td><td>Multiple Fastify watchers; at least one <code>EADDRINUSE</code>. Collapse to one API process.</td></tr>
+        <tr><td><span class="badge b-warn">Warning</span></td><td>Leftover <code>gupta-erp-server</code> bound to <code>0.0.0.0:8000</code> (unhealthy). Not Gwen; stop it on this host.</td></tr>
+        <tr><td><span class="badge b-info">Info</span></td><td><code>File 04.md</code> still drafts a single <code>ollama-gpu</code> queue. Implementation is two queues. Docs drifted.</td></tr>
+        <tr><td><span class="badge b-info">Info</span></td><td><code>infra/bin/onnx</code> and whisper binaries are empty. Distillation and W10 cannot run as specified.</td></tr>
+        <tr><td><span class="badge b-info">Info</span></td><td>GET /api/invoices is unpaginated.</td></tr>
+      </tbody>
+    </table>
+
+    <h2 id="ops">11. Day-to-day use — inventory §3 is still the right checklist</h2>
+    <ol>
+      <li><strong>Link Telegram <code>from.id</code></strong> in the PWA after a real BotFather token is in <code>.env</code>. Until then, health will keep reporting <code>telegramDispatchReady: false</code> and Approve callbacks will not reach anyone.</li>
+      <li><strong>Seed a clerk</strong> if you want W15 dual-key to be exercisable (verified_by ≠ edited_by). Admin editing then verifying their own row is refused.</li>
+      <li><strong>Do not enable</strong> <code>WEAK_AI_ENABLED</code> or <code>TEMPLATE_MATCHING_ENABLED</code>. The flags are off and the engines are not present.</li>
+      <li><strong>Tally</strong> remains Download XML / manual import. That is correct.</li>
+      <li><strong>One Fastify + one worker</strong> is enough. Extra tsx watches fight for port 3000.</li>
+    </ol>
+
+    <h2 id="summary">12. Summary</h2>
+    <div class="callout ok">
+      Redis was in the original build plan (File 01 / Architecture Phase 1 / CLAUDE.md stack).
+      It is running because Compose starts <code>gwen-redis</code> and BullMQ needs it. That is
+      working as designed.
+    </div>
+    <p>
+      Treat the pasted inventory as a <strong>sales-accurate map of the ERP core</strong> and a
+      <strong>loose map of the nine-agent roster</strong>. The money path, ingest router, PWA,
+      RBAC, W15, and queues are real. Vision, WhatsApp, Whisper, Grey execution, Jarvis, Tom,
+      and Telegram delivery still need a model, a binary, a process, or a secret before they
+      deserve the word LIVE.
+    </p>
+    <pre>Live now
+  PostgreSQL 16 + pgvector (19 tables)
+  Redis 7 + BullMQ P1/P2
+  Fastify API + health (pg + redis)
+  PWA :5173 (incl. /compose, omitted from inventory)
+  W1 MIME router + PDF/xlsx/csv CPU + vision code path
+  Ben GST / Pass 2 / Tally XML (download)
+  W16 login + Telegram link + /api/auth/me
+  W15 dual-key verify
+  W6 compose (Phin → Ferb)
+  Outbox worker (P1 tick + P2 OCR)
+
+Ops-blocked
+  Telegram Bot API (placeholder token, 11 DLQ)
+  WhatsApp Baileys process (not running this session)
+
+Library only / not wired
+  Jarvis, Tom, Grey HTTP, W5 general chat
+
+Specified but absent
+  weak_ai/ cascade, ONNX weights, whisper.cpp binary, golden_set.jsonl
+  Redis burst buffer, model-tag affinity scheduler</pre>
+    <footer>
+      Sources: live <code>/health</code>, <code>docker ps</code>, <code>pnpm --filter @gwen/backend test</code> (71/71),
+      <code>tsc --noEmit</code>, <code>schema.ts</code>, <code>server.ts</code>, <code>docker-compose.yml</code>,
+      File 01 / 04 / 09 / 13, Architecture.md §1 and Phase 1, CLAUDE.md, Gaps and Next Steps.md.
+      Audit date 2026-08-27. This file is an audit artifact, not operating law.
+    </footer>
+  </main>
+</body>
+</html>

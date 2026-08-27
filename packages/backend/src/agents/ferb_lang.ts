@@ -1,11 +1,11 @@
 import { eq } from 'drizzle-orm';
-import { formatInr, missingInvariantTokens } from '@gwen/shared';
+import { formatInr, missingInvariantTokens, withInvariantFallback, type LanguageMode } from '@gwen/shared';
 import { env } from '../config/env.js';
 import { db } from '../db/client.js';
 import { linguisticPreferences } from '../db/schema.js';
 import { ollamaGenerate } from '../utils/ollama.js';
 
-export type LanguageMode = 'hindi_formal' | 'hinglish_conversational' | 'english_standard';
+export type { LanguageMode };
 
 export class FerbLanguageAgent {
   public static async formatMessage(
@@ -22,7 +22,8 @@ export class FerbLanguageAgent {
     ].join(' ');
 
     if (mode === 'english_standard') {
-      return `Invoice from ${summaryData.vendor} for ${amount} is ready for approval.`;
+      const drafted = `Invoice from ${summaryData.vendor} for ${amount} is ready for approval.`;
+      return withInvariantFallback(source, drafted, drafted);
     }
 
     const script = mode === 'hindi_formal' ? 'DEVANAGARI' : 'LATIN';
@@ -69,12 +70,10 @@ ${summaryData.extra ?? ''}`;
       });
     }
 
-    const stillMissing = missingInvariantTokens(source, output);
-    if (stillMissing.length > 0) {
-      return mode === 'hindi_formal'
+    const fallback =
+      mode === 'hindi_formal'
         ? `${summaryData.vendor} का ${amount} का बिल सत्यापन के लिए तैयार है।`
         : `Bhai, ${summaryData.vendor} ka ${amount} ka bill confirm ke liye ready hai.`;
-    }
-    return output.trim();
+    return withInvariantFallback(source, output, fallback);
   }
 }

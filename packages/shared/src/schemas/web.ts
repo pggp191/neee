@@ -1,5 +1,9 @@
 import { z } from 'zod';
 
+export const WebResearchRequestSchema = z.object({
+  query: z.string().min(1).max(500),
+});
+
 export const WebFetchResultSchema = z.object({
   url: z.string().url(),
   finalUrl: z.string().url(),
@@ -22,8 +26,18 @@ export const WebSearchResultSchema = z.object({
   fetchedAt: z.coerce.date(),
 });
 
+export const WebResearchResultSchema = z.object({
+  kind: z.enum(['search', 'fetch']),
+  query: z.string().min(1),
+  wrapped: z.string().min(1),
+  search: WebSearchResultSchema.optional(),
+  fetch: WebFetchResultSchema.optional(),
+});
+
+export type WebResearchRequest = z.infer<typeof WebResearchRequestSchema>;
 export type WebFetchResult = z.infer<typeof WebFetchResultSchema>;
 export type WebSearchResult = z.infer<typeof WebSearchResultSchema>;
+export type WebResearchResult = z.infer<typeof WebResearchResultSchema>;
 
 export function wrapUntrusted(result: WebFetchResult): string {
   return [

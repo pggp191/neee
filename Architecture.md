@@ -2,7 +2,7 @@
 
 > **MASTER SYSTEM DOCUMENTATION.** All development, sub-agent behaviors, schema contracts, and runtime boundaries must strictly conform to this file.
 >
-> **Last updated:** 2026-08-26 (9-agent roster, File 14 domain competencies, MIME-routed intake, Cursor skill adapters)
+> **Last updated:** 2026-08-27 (W7 `POST /api/vault`, PWA `/grounding`, PWA Reject; Stacy Redis burst; 9-agent roster, File 14 domain competencies, MIME-routed intake, Cursor skill adapters)
 >
 > AI agents: `CLAUDE.md` is the operating law (anti-hallucination, forbidden shortcuts). This file is the architecture. They must not contradict. If they ever do, stop and ask — do not invent a third design.
 
@@ -82,7 +82,12 @@ gwen-core/
 │   │   │   │   ├── policy.ts        # Contact allowlists, InboundBurstSchema (W3 stubs)
 │   │   │   │   ├── vault.ts         # Query & FY-partitioned batch export structures
 │   │   │   │   ├── orchestrator.ts  # AgentTaskSchema, hopCount, MAX_DELEGATION_HOPS
-│   │   │   │   └── telegram.ts      # Inline callback payloads & JWT tokens (+ jti)
+│   │   │   │   ├── telegram.ts      # Inline callback payloads & JWT tokens (+ jti)
+│   │   │   │   ├── training.ts      # W15 unverified list + verify (no self-verify)
+│   │   │   │   ├── ingest_job.ts    # W1 BullMQ progress trace for PWA /scan
+│   │   │   │   ├── gates.ts         # GET /api/gates dashboard (counts, never a toggle)
+│   │   │   │   ├── composition.ts   # W6 compose request/result
+│   │   │   │   └── auth.ts          # W16 login + link-telegram + session me
 │   │   │   └── index.ts             # Barrel exports
 │   │   ├── package.json
 │   │   └── tsconfig.json
@@ -96,13 +101,15 @@ gwen-core/
 │   │   │   ├── db/
 │   │   │   │   ├── schema.ts        # Drizzle ORM table definitions
 │   │   │   │   ├── migrate.ts
-│   │   │   │   ├── seed.ts          # Contact policies & ledger cache
+│   │   │   │   ├── seed.ts          # Contact policies, ledger cache, first admin
+│   │   │   │   ├── seed_admin.ts    # argon2id admin from SEED_ADMIN_* (W15 / Telegram)
 │   │   │   │   └── client.ts        # PostgreSQL connection pool
 │   │   │   ├── agents/
 │   │   │   │   ├── gwen_router.ts   # 2-pass supervisor & 1-retry handler
 │   │   │   │   ├── stark_vision.ts  # Qwen2.5-VL document / bill extractor
 │   │   │   │   ├── ben_vault.ts     # Database, CRM & batch export bridge
 │   │   │   │   ├── stacy_comms.ts   # WhatsApp client & policy engine
+│   │   │   │   ├── stacy_burst.ts   # Redis W3 burst keys (stacy:burst:)
 │   │   │   │   ├── jarvis_auditor.ts# DeepSeek-R1 reconciliation (read-only)
 │   │   │   │   ├── tom_scout.ts     # Headless Chrome + search. NO model
 │   │   │   │   ├── grey_coder.ts    # Drafts one SELECT; never executes it
@@ -133,14 +140,34 @@ gwen-core/
 │   │   │   ├── webhooks/
 │   │   │   │   ├── telegram.ts      # Inline callbacks & photo receiver
 │   │   │   │   └── whatsapp.ts      # Inbound chat & media receiver
+│   │   │   ├── training/
+│   │   │   │   └── w15.ts           # Dual-key verify decision (self-verify → 403)
+│   │   │   ├── gates/
+│   │   │   │   └── dashboard.ts     # GET /api/gates — live counts, never a Weak-AI toggle
 │   │   │   ├── middleware/
 │   │   │   │   └── rbac.ts          # requireRole, requireInvoiceScope, verifyTelegramActor
+│   │   │   ├── compose/
+│   │   │   │   └── w6.ts            # POST /api/compose
+│   │   │   ├── research/
+│   │   │   │   └── w9.ts            # POST /api/research (Tom)
+│   │   │   ├── query/
+│   │   │   │   └── w11.ts           # POST /api/query (Grey → Ben)
+│   │   │   ├── reconcile/
+│   │   │   │   └── jarvis_turn.ts   # POST /api/reconcile (not W1)
+│   │   │   ├── vault/
+│   │   │   │   └── w7.ts            # POST /api/vault (Ben; exact name, no fuse.js)
+│   │   │   ├── invoices/
+│   │   │   │   ├── list.ts          # GET /api/invoices limit/cursor pagination
+│   │   │   │   └── reject_gate.ts   # POST /api/invoices/:id/reject (pending lock)
 │   │   │   ├── ingest/              # File 14 — CPU document lanes, 0 VRAM
+│   │   │   │   ├── w1_image.ts      # Image / PDF_SCAN vision lane (Stark + Ben)
+│   │   │   │   ├── wa_inbound.ts    # Magic-byte JPEG/PNG/PDF/OGG lanes for Stacy
 │   │   │   │   ├── mime_router.ts   # MIME (not extension) → pdf / xlsx / csv / vision
+│   │   │   │   ├── trace.ts         # BullMQ progress reporter for PWA /scan
 │   │   │   │   ├── pdf_text.ts      # pdfjs-dist text layer + embedded scan images
 │   │   │   │   └── spreadsheet.ts   # exceljs (.xlsx) + csv-parse (.csv)
 │   │   │   ├── utils/
-│   │   │   │   ├── magic_link.ts    # 15-minute signed JWT
+│   │   │   │   ├── magic_link.ts    # 15-minute scoped JWT + signSessionJwt (W16)
 │   │   │   │   └── image_preprocessor.ts  # sharp; buffer only, never overwrites disk
 │   │   │   └── server.ts
 │   │   ├── package.json
@@ -151,10 +178,15 @@ gwen-core/
 │       │   ├── components/
 │       │   │   ├── CameraScanner.tsx
 │       │   │   ├── RecordTable.tsx  # Live table + manual sync action bar
-│       │   │   └── ApprovalCard.tsx
+│       │   │   ├── ApprovalCard.tsx
+│       │   │   └── LoginCard.tsx    # W16 password sign-in (argon2id via Fastify)
 │       │   ├── pages/
-│       │   │   ├── RecordEditPage.tsx    # Split-screen editor (image vs form)
-│       │   │   └── CompositionPage.tsx   # Phin & Ferb text editor
+│       │   │   ├── RecordEditPage.tsx    # Split-screen editor (image vs form); admin Reject
+│       │   │   ├── CompositionPage.tsx   # Phin & Ferb text editor
+│       │   │   ├── GroundingPage.tsx     # /grounding — W7/W9/W11/Jarvis
+│       │   │   ├── TrainingReviewPage.tsx # W15 admin verify queue (no self-verify)
+│       │   │   ├── IngestPage.tsx        # /scan — CameraScanner + live W1 trace
+│       │   │   └── GatedAnalysisPage.tsx # /gates — W8/W14/W15 counters (admin, display only)
 │       │   ├── App.tsx
 │       │   └── main.tsx
 │       ├── vite.config.ts
@@ -167,6 +199,9 @@ gwen-core/
 │   ├── restore_db.ps1               # Restore, and the quarterly -Verify drill
 │   ├── train_agent_adapter.py       # QLoRA export + train (see File 08)
 │   ├── eval_adapter.py              # Deterministic promotion gate
+│   ├── fixtures/
+│   │   ├── golden_set.example.jsonl # JSONL shape only — copy to data/golden_set.jsonl with real scans
+│   │   └── whatsapp_inbound_lanes.json # W3 text/voice/image/pdf taxonomy (no PII)
 │   └── requirements-training.txt    # Pinned Python training deps
 ├── backups/                         # pg_dump + uploads snapshots (git-ignored, copy offsite)
 ├── infra/
@@ -340,6 +375,9 @@ export const knowledgeLedgers = pgTable('knowledge_ledgers', {
   guid: text('guid').unique().notNull(),
   name: text('name').notNull(),
   parentGroup: text('parent_group').notNull(),
+  // Tally company identifier (Gaps item 8). Not a Gwen tenant on users/invoices.
+  companyId: text('company_id').default('DEFAULT').notNull(),
+  stateCode: text('state_code'), // GSTIN first two digits; null = unknown
   closingBalance: numeric('closing_balance', { precision: 14, scale: 2 }).default('0.00'),
   isDebit: boolean('is_debit').default(true).notNull(),
   lastSyncedAt: timestamp('last_synced_at', { withTimezone: true }).defaultNow().notNull(),
@@ -430,7 +468,7 @@ export const voucherSequences = pgTable('voucher_sequences', { /* File 13 sectio
 
 **GST classification.** Two decisions, never collapsed. **Type** is resolved by `determineTaxType()` in `@gwen/shared` by comparing the first two digits of `vendorGstin` and `buyerGstin`. Same → `INTRA_STATE` (CGST + SGST at half the **line** rate each). Different → `INTER_STATE` (IGST at the full line rate). If either GSTIN is missing the result is `UNKNOWN`, which **must** route to HITL — never silently assume intra-state or inter-state. **Rate** comes from the line item (HSN / printed slab: 0 / 5 / 12 / 18 / 28 / …), recomputed by Ben. Never `const GST = 0.18`. No model participates in either decision. Full competency map: `File 14.md`.
 
-**RBAC.** `clerk` may upload and edit their **own** `pending` scans. `admin` may approve, reject, export, and manage policies and ledgers. Enforced by `requireRole()` / `requireInvoiceScope()` in `packages/backend/src/middleware/rbac.ts`. `/api/invoices/export-tally` is admin-only.
+**RBAC.** `clerk` may upload and edit their **own** `pending` scans. `admin` may approve, reject, export, and manage policies and ledgers. Enforced by `requireRole()` / `requireInvoiceScope()` in `packages/backend/src/middleware/rbac.ts`. `/api/invoices/export-tally`, `/api/invoices/:id/reject`, `/api/gates`, `/api/training/*`, `/api/query`, `/api/reconcile`, and `GET /api/ledgers` are admin-only. `POST /api/vault` is clerk+admin (clerks: `INVOICE_STATUS` of own rows only). `POST /api/chat` is clerk+admin (Grey/Jarvis hops admin-only). `GET /api/invoices` paginates (`limit` default 20, max 100). `GET /api/ingest/jobs/:jobId` is clerk+admin; clerks are scoped to `createdByUserId`.
 
 **Invoice status machine:**
 

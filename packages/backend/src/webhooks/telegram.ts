@@ -9,6 +9,7 @@ import { invoices, auditLogs } from '../db/schema.js';
 import { verifyTelegramActor } from '../middleware/rbac.js';
 import { enqueueGwenJob } from '../queue/model_affinity.js';
 import { answerCallbackQuery, editTelegramMessage } from '../telegram/bot_api.js';
+import { prepareInvoiceApproval } from '../invoices/approve_gate.js';
 
 type TelegramUpdate = {
   callback_query?: {
@@ -52,10 +53,62 @@ export async function telegramWebhookRoutes(fastify: FastifyInstance) {
         return reply.send({ ok: true });
       }
 
+      const [pending] = await db
+        .select()
+        .from(invoices)
+        .where(and(eq(invoices.id, targetId), eq(invoices.status, 'pending')))
+        .limit(1);
+      if (!pending) {
+        await answerCallbackQuery(callback.id, 'This document is no longer pending.');
+        if (chatId && messageId) {
+          await editTelegramMessage({
+            chat_id: chatId,
+            message_id: messageId,
+            text: '⚠️ *No longer actionable*\n\n_This document was already handled or has expired._',
+            parse_mode: 'Markdown',
+          });
+        }
+        return reply.send({ ok: true });
+      }
+
+      let approvePatch: {
+        taxType: typeof pending.taxType;
+        totalAmount: string;
+        vendorGstin: string | null;
+        buyerGstin: string | null;
+      } | null = null;
+      if (action === 'APPROVE') {
+        const prepared = prepareInvoiceApproval(pending.extractedData);
+        if (!prepared.ok) {
+          await answerCallbackQuery(
+            callback.id,
+            `Cannot approve: ${prepared.reason}`.slice(0, 180),
+          );
+          return reply.send({ ok: true });
+        }
+        approvePatch = {
+          taxType: prepared.computed.taxType,
+          totalAmount: prepared.computed.grandTotal.toFixed(2),
+          vendorGstin: prepared.nextExtracted.vendorGstin?.value ?? null,
+          buyerGstin: prepared.nextExtracted.buyerGstin?.value ?? null,
+        };
+      }
+
       const nextStatus = action === 'APPROVE' ? 'approved' : 'rejected';
       const updated = await db
         .update(invoices)
-        .set({ status: nextStatus, updatedAt: sql`NOW()` })
+        .set({
+          status: nextStatus,
+          updatedAt: sql`NOW()`,
+          ...(approvePatch
+            ? {
+                taxType: approvePatch.taxType,
+                totalAmount: approvePatch.totalAmount,
+                vendorGstin: approvePatch.vendorGstin,
+                buyerGstin: approvePatch.buyerGstin,
+              }
+            : {}),
+        })
         .where(and(eq(invoices.id, targetId), eq(invoices.status, 'pending')))
         .returning({ id: invoices.id });
 
@@ -113,9 +166,16 @@ export async function telegramWebhookRoutes(fastify: FastifyInstance) {
         await mkdir(path.dirname(localSavePath), { recursive: true });
         const imgBuffer = await (await fetch(downloadUrl)).arrayBuffer();
         await writeFile(localSavePath, Buffer.from(imgBuffer));
+        const declaredMime =
+          update.message.document?.mime_type ??
+          (update.message.photo?.length ? 'image/jpeg' : undefined);
         await enqueueGwenJob(
           'document_ocr',
-          { imagePath: localSavePath, source: 'telegram' },
+          {
+            imagePath: localSavePath,
+            source: 'telegram',
+            ...(declaredMime ? { declaredMime } : {}),
+          },
           { jobId: randomUUID() },
         );
       }

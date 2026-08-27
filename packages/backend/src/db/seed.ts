@@ -1,8 +1,11 @@
 import { db, queryClient } from './client.js';
 import { contactPolicies, knowledgeLedgers } from './schema.js';
+import { seedAdminUser } from './seed_admin.js';
 
 async function seed(): Promise<void> {
-  console.log('Seeding contact policies and sample ledgers...');
+  console.log('Seeding admin user, contact policies, and sample ledgers...');
+  const admin = await seedAdminUser();
+  console.log(`Admin user ready: ${admin.email} (id ${admin.id})`);
 
   await db
     .insert(contactPolicies)

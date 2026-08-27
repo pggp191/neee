@@ -22,7 +22,8 @@ The folder name `claude-erp-backend` is historical. This is **Gwen** (Fastify + 
 - Entity write + `outbox_events` in **one** Drizzle transaction when a notification is required.
 - Invoice statuses: `pending → approved|rejected|expired`, `approved → exported_to_tally`.
 - Approve ≠ export. No Tally from Telegram, WhatsApp, or OCR complete.
-- Every mutating route: `requireRole(...)`. Invoice item routes also `requireInvoiceScope()`.
+- Every mutating route: `requireRole(...)`, except `POST /api/auth/login` (W16). Invoice item routes also `requireInvoiceScope()`.
+- Password hashes are argon2id (`verify` / `hash`). Never bcrypt, never a PIN.
 - Telegram: `verifyTelegramActor()`. Secrets and model tags only via `config/env.ts`.
 - `expires_at` / `next_retry_at` / `locked_at` from Postgres `now()`. PWA save guards `updated_at`.
 - Intake: magic bytes (`file-type`), not extension. Grey: `sql_guard` then Ben on `gwen_readonly`.

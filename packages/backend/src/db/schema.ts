@@ -195,12 +195,24 @@ export const knowledgeLedgers = pgTable(
     guid: text('guid').unique().notNull(),
     name: text('name').notNull(),
     parentGroup: text('parent_group').notNull(),
+    /**
+     * Tally company identifier (Gaps item 8). Not a Gwen tenant UUID and not
+     * added to users/invoices — skill "company_id tenancy" stays forbidden.
+     * guid stays unique so ledger_aliases can FK it; ingest should namespace
+     * a Tally GUID that collides across companies.
+     */
+    companyId: text('company_id').default('DEFAULT').notNull(),
+    /** GSTIN state code (two digits). Null = unknown; never defaulted to a treatment. */
+    stateCode: text('state_code'),
     closingBalance: numeric('closing_balance', { precision: 14, scale: 2 }).default('0.00'),
     isDebit: boolean('is_debit').default(true).notNull(),
     lastSyncedAt: timestamp('last_synced_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => ({
     nameIdx: index('knowledge_ledgers_name_idx').on(table.name),
+    companyIdx: index('knowledge_ledgers_company_idx').on(table.companyId),
+    stateIdx: index('knowledge_ledgers_state_code_idx').on(table.stateCode),
+    companyGuidUq: uniqueIndex('knowledge_ledgers_company_guid_uq').on(table.companyId, table.guid),
   }),
 );
 

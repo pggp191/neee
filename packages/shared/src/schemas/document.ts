@@ -1,6 +1,29 @@
 import { z } from 'zod';
 
-export const ConfidenceScoreSchema = z.number().min(0).max(1);
+/**
+ * VL JSON often quotes amounts as strings ("2", "1,18,000.00", "18%").
+ * Coercing at the Zod boundary is parsing, not arithmetic — Ben still recomputes.
+ */
+export function coerceOcrNumber(value: unknown): unknown {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value !== 'string') return value;
+  const trimmed = value
+    .trim()
+    .replace(/^₹\s*/, '')
+    .replace(/^rs\.?\s*/i, '')
+    .replace(/,/g, '')
+    .replace(/%$/, '');
+  if (!/^-?\d+(\.\d+)?$/.test(trimmed)) return value;
+  return Number(trimmed);
+}
+
+const ocrNumber = (schema: z.ZodNumber) => z.preprocess(coerceOcrNumber, schema);
+const ocrNullableNumber = z.preprocess(
+  (value) => (value === null ? null : coerceOcrNumber(value)),
+  z.number().nonnegative().nullable(),
+);
+
+export const ConfidenceScoreSchema = z.preprocess(coerceOcrNumber, z.number().min(0).max(1));
 
 export const FieldWithConfidenceSchema = <T extends z.ZodTypeAny>(valueSchema: T) =>
   z.object({
@@ -12,7 +35,33 @@ export const FieldWithConfidenceSchema = <T extends z.ZodTypeAny>(valueSchema: T
 // 2-digit state code | 5 letters PAN | 4 digits | 1 letter | entity code | 'Z' | checksum
 export const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
 
-export const GstinFieldSchema = z.string().regex(GSTIN_REGEX, 'Invalid GSTIN format');
+/** First two digits of a GSTIN. Used to scope knowledge_ledgers, never as a tenancy key. */
+export const GST_STATE_CODE_REGEX = /^[0-9]{2}$/;
+export const GstStateCodeSchema = z.string().regex(GST_STATE_CODE_REGEX, 'GST state code must be two digits');
+
+/** Unanchored GSTIN for CPU ingest of a whole page. Validate each hit with GSTIN_REGEX. */
+export const GSTIN_BODY_REGEX = /[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]/g;
+
+export function findGstins(text: string): string[] {
+  GSTIN_BODY_REGEX.lastIndex = 0;
+  const found: string[] = [];
+  for (const match of text.toUpperCase().matchAll(GSTIN_BODY_REGEX)) {
+    if (GSTIN_REGEX.test(match[0])) found.push(match[0]);
+  }
+  return [...new Set(found)];
+}
+
+/** Trim + uppercase so OCR/PWA padding or lowercase cannot fake a state-code miss. */
+export function normaliseGstin(raw: string | undefined | null): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim().toUpperCase();
+  return trimmed === '' ? undefined : trimmed;
+}
+
+export const GstinFieldSchema = z.preprocess(
+  (value) => (typeof value === 'string' ? value.trim().toUpperCase() : value),
+  z.string().regex(GSTIN_REGEX, 'Invalid GSTIN format'),
+);
 
 export const TaxTypeSchema = z.enum(['INTRA_STATE', 'INTER_STATE', 'UNKNOWN']);
 
@@ -35,15 +84,17 @@ export const DocumentTypeSchema = z.enum([
   'UNKNOWN',
 ]);
 
+export const IngestLaneSchema = z.enum(['PDF_TEXT', 'PDF_SCAN', 'XLSX', 'CSV', 'VISION']);
+
 export const LineItemSchema = z.object({
   id: z.string().uuid().optional(),
   description: FieldWithConfidenceSchema(z.string().min(1)),
   hsnCode: FieldWithConfidenceSchema(z.string()).optional(),
-  quantity: FieldWithConfidenceSchema(z.number().positive()),
-  unitPrice: FieldWithConfidenceSchema(z.number().nonnegative()),
+  quantity: FieldWithConfidenceSchema(ocrNumber(z.number().positive())),
+  unitPrice: FieldWithConfidenceSchema(ocrNumber(z.number().nonnegative())),
   // Nullable, NOT optional. null = not found (HITL). 0 = read as zero.
-  taxRate: FieldWithConfidenceSchema(z.number().nonnegative().nullable()),
-  totalAmount: FieldWithConfidenceSchema(z.number().nonnegative()),
+  taxRate: FieldWithConfidenceSchema(ocrNullableNumber),
+  totalAmount: FieldWithConfidenceSchema(ocrNumber(z.number().nonnegative())),
 });
 
 export const ExtractedInvoiceSchema = z.object({
@@ -54,14 +105,15 @@ export const ExtractedInvoiceSchema = z.object({
   buyerGstin: FieldWithConfidenceSchema(GstinFieldSchema).optional(),
   invoiceNumber: FieldWithConfidenceSchema(z.string().min(1)).optional(),
   invoiceDate: FieldWithConfidenceSchema(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)),
-  subtotal: FieldWithConfidenceSchema(z.number().nonnegative()).optional(),
-  cgstAmount: FieldWithConfidenceSchema(z.number().nonnegative()).optional(),
-  sgstAmount: FieldWithConfidenceSchema(z.number().nonnegative()).optional(),
-  igstAmount: FieldWithConfidenceSchema(z.number().nonnegative()).optional(),
-  totalAmount: FieldWithConfidenceSchema(z.number().positive()),
+  subtotal: FieldWithConfidenceSchema(ocrNumber(z.number().nonnegative())).optional(),
+  cgstAmount: FieldWithConfidenceSchema(ocrNumber(z.number().nonnegative())).optional(),
+  sgstAmount: FieldWithConfidenceSchema(ocrNumber(z.number().nonnegative())).optional(),
+  igstAmount: FieldWithConfidenceSchema(ocrNumber(z.number().nonnegative())).optional(),
+  totalAmount: FieldWithConfidenceSchema(ocrNumber(z.number().positive())),
   currency: FieldWithConfidenceSchema(z.string().default('INR')),
   lineItems: z.array(LineItemSchema).default([]),
   rawSummaryNotes: z.string().optional(),
+  ingestLane: IngestLaneSchema.optional(),
 });
 
 /**
@@ -73,9 +125,11 @@ export function determineTaxType(
   vendorGstin?: string,
   buyerGstin?: string,
 ): z.infer<typeof TaxTypeSchema> {
-  if (!vendorGstin || !buyerGstin) return 'UNKNOWN';
-  if (!GSTIN_REGEX.test(vendorGstin) || !GSTIN_REGEX.test(buyerGstin)) return 'UNKNOWN';
-  return vendorGstin.substring(0, 2) === buyerGstin.substring(0, 2)
+  const vendor = normaliseGstin(vendorGstin);
+  const buyer = normaliseGstin(buyerGstin);
+  if (!vendor || !buyer) return 'UNKNOWN';
+  if (!GSTIN_REGEX.test(vendor) || !GSTIN_REGEX.test(buyer)) return 'UNKNOWN';
+  return vendor.substring(0, 2) === buyer.substring(0, 2)
     ? 'INTRA_STATE'
     : 'INTER_STATE';
 }
@@ -128,27 +182,51 @@ export const CreateInvoiceWithOutboxSchema = z.object({
   createdByUserId: z.string().uuid().optional(),
 });
 
+const OptionalGstinEditSchema = z.preprocess((value) => {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== 'string') return value;
+  const trimmed = value.trim().toUpperCase();
+  return trimmed === '' ? undefined : trimmed;
+}, GstinFieldSchema.optional());
+
 export const InvoiceApproveRequestSchema = z.object({
   expectedUpdatedAt: z.string().min(1),
   vendorName: z.string().min(1).optional(),
   totalAmount: z.number().optional(),
   invoiceNumber: z.string().optional(),
   invoiceDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  vendorGstin: OptionalGstinEditSchema,
+  buyerGstin: OptionalGstinEditSchema,
+});
+
+/** PWA / API reject. Same optimistic lock as approve. Admin only. */
+export const InvoiceRejectRequestSchema = z.object({
+  expectedUpdatedAt: z.string().min(1),
+});
+
+export const InvoiceRejectResultSchema = z.object({
+  status: z.literal('rejected'),
+  id: z.string().uuid(),
 });
 
 export const DocumentOcrJobSchema = z.object({
   imagePath: z.string().min(1),
   source: z.enum(['telegram', 'whatsapp', 'pwa']),
   createdByUserId: z.string().uuid().optional(),
+  /** Attacker-supplied Content-Type. Routing uses magic bytes; a mismatch is audited. */
+  declaredMime: z.string().min(1).optional(),
 });
 
 export type ConfidenceScore = z.infer<typeof ConfidenceScoreSchema>;
 export type TaxType = z.infer<typeof TaxTypeSchema>;
 export type DocumentType = z.infer<typeof DocumentTypeSchema>;
+export type IngestLane = z.infer<typeof IngestLaneSchema>;
 export type LineItem = z.infer<typeof LineItemSchema>;
 export type ExtractedInvoice = z.infer<typeof ExtractedInvoiceSchema>;
 export type ApprovalStatus = z.infer<typeof ApprovalStatusSchema>;
 export type InvoiceRecord = z.infer<typeof InvoiceRecordSchema>;
 export type CreateInvoiceWithOutbox = z.infer<typeof CreateInvoiceWithOutboxSchema>;
 export type InvoiceApproveRequest = z.infer<typeof InvoiceApproveRequestSchema>;
+export type InvoiceRejectRequest = z.infer<typeof InvoiceRejectRequestSchema>;
+export type InvoiceRejectResult = z.infer<typeof InvoiceRejectResultSchema>;
 export type DocumentOcrJob = z.infer<typeof DocumentOcrJobSchema>;

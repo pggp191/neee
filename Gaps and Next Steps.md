@@ -190,12 +190,9 @@ drops it. Run it quarterly — an untested backup is not a backup.
 
 ## P1 — Blocks a stated feature. Still open.
 
-### 8. `knowledge_ledgers` has no company or state scope
+### 8. `knowledge_ledgers` has no company or state scope — RESOLVED (Track 2, 2026-08-27)
 
-`guid` is unique globally, but Tally GUIDs are per-company, and GST needs the ledger's state.
-Multi-company or a company rename will collide.
-
-**Fix:** add `companyName` and `stateCode`; make the unique constraint `(company_name, guid)`.
+`company_id` (Tally company identifier, default `DEFAULT`) and `state_code` (GST 2-digit, nullable) are on `knowledge_ledgers`. Unique `(company_id, guid)` plus unique `guid` so `ledger_aliases.ledger_guid` can keep its FK. This is **not** `company_id` tenancy on `users` / `invoices`. `GET /api/ledgers` and W7 `LEDGER_BALANCE` filter on both columns. A Tally GUID that collides across companies must be namespaced at ingest.
 
 ### 9. Golden set does not exist yet
 
@@ -242,15 +239,13 @@ question is empirical: once the golden set (item 9) exists, measure the digital-
 photograph split. If most invoices are photographs, Tier 1D ROI crops stay low-value; if most
 are digital PDFs, the CPU lane is the bigger win and should ship in Phase 2 with Stark.
 
-### 16. No auth routes or seed admin (new, created by the RBAC patch)
+### 16. No auth routes or seed admin — RESOLVED (W16, 2026-08-26)
 
-The `users` table and the guards exist, but nothing issues a token. Without a login route and a
-seeded first admin, every guarded route is unreachable and the system is unusable.
-
-**Fix:** `POST /api/auth/login` (argon2id verify, issue JWT), `POST /api/auth/link-telegram`
-(bind `telegram_user_id` to the calling user), and a `db:seed` step that creates one admin from
-`SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` in `env.ts`. Add `argon2` to backend deps and record
-it in `CLAUDE.md`. Document in `File 04.md`.
+`POST /api/auth/login` (argon2id + `signSessionJwt`), `POST /api/auth/link-telegram`,
+`db:seed` / `db:seed-admin` from `SEED_ADMIN_*` (placeholders refused), PWA `LoginCard`,
+and W15 `TrainingReviewPage` for admins. Magic-link Edit in PWA is unchanged (15m +
+`targetInvoiceId`). Do not run seed until `SEED_ADMIN_PASSWORD` and a numeric
+`SEED_ADMIN_TELEGRAM_ID` are set.
 
 ---
 

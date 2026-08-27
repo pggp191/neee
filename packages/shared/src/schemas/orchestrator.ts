@@ -57,7 +57,10 @@ export function nextDelegation(
 ):
   | { ok: true; task: z.infer<typeof AgentTaskSchema> }
   | { ok: false; reason: 'HOP_LIMIT' } {
-  if (current.hopCount >= MAX_DELEGATION_HOPS) return { ok: false, reason: 'HOP_LIMIT' };
+  // First specialist is hopCount 0. Three specialists are 0, 1, 2.
+  // Advancing from 2 would be a fourth hop — escalate instead.
+  const nextHop = current.hopCount + 1;
+  if (nextHop >= MAX_DELEGATION_HOPS) return { ok: false, reason: 'HOP_LIMIT' };
   return {
     ok: true,
     task: {
@@ -67,7 +70,7 @@ export function nextDelegation(
       targetAgent,
       action,
       payload,
-      hopCount: current.hopCount + 1,
+      hopCount: nextHop,
       injectedExemplars: [],
       createdAt: new Date(),
     },

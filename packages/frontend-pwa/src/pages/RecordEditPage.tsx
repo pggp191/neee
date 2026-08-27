@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Alert,
@@ -8,25 +8,46 @@ import {
   Form,
   Input,
   InputNumber,
+  Popconfirm,
   Row,
   Space,
   Tag,
   Typography,
   message,
 } from 'antd';
-import { CheckOutlined, CloseOutlined } from '@ant-design/icons';
+import { CheckOutlined, CloseOutlined, ReloadOutlined } from '@ant-design/icons';
 import { ApprovalCard } from '../components/ApprovalCard.js';
-import type { LedgerInvoice } from '../components/RecordTable.js';
-import { API_BASE, authHeaders, mediaUrl, sessionRole, setSessionToken } from '../api.js';
+import { TaxBreakdownBadge } from '../components/TaxBreakdownBadge.js';
+import {
+  API_BASE,
+  authHeaders,
+  fetchInvoice,
+  isoTimestamp,
+  mediaUrl,
+  sessionRole,
+  setSessionToken,
+  type LedgerInvoice,
+} from '../api.js';
 
 const { Text } = Typography;
 
-function isoTimestamp(value: string | Date): string {
-  return typeof value === 'string' ? value : value.toISOString();
-}
-
 function lowConfidence(score: number | undefined): boolean {
   return typeof score === 'number' && score < 0.8;
+}
+
+function applyInvoiceToForm(
+  form: { setFieldsValue: (values: Record<string, unknown>) => void },
+  data: LedgerInvoice,
+): void {
+  const extracted = data.extractedData;
+  form.setFieldsValue({
+    vendorName: extracted?.vendorName.value ?? data.vendorName ?? '',
+    invoiceNumber: extracted?.invoiceNumber?.value,
+    totalAmount: Number(data.totalAmount ?? extracted?.totalAmount.value ?? 0),
+    invoiceDate: extracted?.invoiceDate.value ?? '',
+    vendorGstin: extracted?.vendorGstin?.value ?? data.vendorGstin ?? '',
+    buyerGstin: extracted?.buyerGstin?.value ?? data.buyerGstin ?? '',
+  });
 }
 
 export function RecordEditPage() {
@@ -37,69 +58,134 @@ export function RecordEditPage() {
 
   const [invoice, setInvoice] = useState<LedgerInvoice | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [conflict, setConflict] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [rejecting, setRejecting] = useState(false);
   const [form] = Form.useForm();
 
   useEffect(() => {
     if (tokenFromUrl) setSessionToken(tokenFromUrl);
   }, [tokenFromUrl]);
 
-  useEffect(() => {
-    async function fetchInvoice() {
-      if (!id) return;
-      setLoading(true);
-      setLoadError(null);
-      try {
-        const res = await fetch(`${API_BASE}/api/invoices/${id}`, {
-          headers: authHeaders(),
-        });
-        if (res.status === 401) {
-          throw new Error('Session expired. Re-issue the Edit in PWA link from Telegram.');
-        }
-        if (!res.ok) throw new Error('Could not load invoice data');
-        const data = (await res.json()) as LedgerInvoice;
-        setInvoice(data);
-        form.setFieldsValue({
-          vendorName: data.extractedData.vendorName.value,
-          invoiceNumber: data.extractedData.invoiceNumber?.value,
-          totalAmount: Number(data.totalAmount ?? data.extractedData.totalAmount.value),
-          invoiceDate: data.extractedData.invoiceDate.value,
-        });
-      } catch (err) {
-        setLoadError(err instanceof Error ? err.message : 'Load failed');
-        message.error(err instanceof Error ? err.message : 'Load failed');
-      } finally {
-        setLoading(false);
-      }
+  const loadInvoice = useCallback(async () => {
+    if (!id) return;
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const data = await fetchInvoice(id);
+      setInvoice(data);
+      applyInvoiceToForm(form, data);
+    } catch (err) {
+      setInvoice(null);
+      setLoadError(err instanceof Error ? err.message : 'Load failed');
+      message.error(err instanceof Error ? err.message : 'Load failed');
+    } finally {
+      setLoading(false);
     }
-    void fetchInvoice();
-  }, [id, form, tokenFromUrl]);
+  }, [id, form]);
+
+  useEffect(() => {
+    void loadInvoice();
+  }, [id, tokenFromUrl, loadInvoice]);
 
   const handleSaveAndApprove = async (values: {
     vendorName: string;
     invoiceNumber?: string;
     totalAmount: number;
     invoiceDate: string;
+    vendorGstin?: string;
+    buyerGstin?: string;
   }) => {
     if (!invoice || !id) return;
+    const expectedUpdatedAt = isoTimestamp(invoice.updatedAt);
+    if (!expectedUpdatedAt) {
+      message.error('Missing updated_at on this row. Reload before approving.');
+      return;
+    }
+    setSaving(true);
     try {
       const res = await fetch(`${API_BASE}/api/invoices/${id}/approve`, {
         method: 'POST',
         headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           ...values,
-          expectedUpdatedAt: isoTimestamp(invoice.updatedAt),
+          expectedUpdatedAt,
         }),
       });
-      if (res.status === 409) throw new Error('This invoice changed or expired. Reload and retry.');
+      if (res.status === 409) {
+        setConflict(true);
+        try {
+          const fresh = await fetchInvoice(id);
+          setInvoice(fresh);
+          applyInvoiceToForm(form, fresh);
+        } catch {
+          /* keep the conflict banner even if reload fails */
+        }
+        throw new Error(
+          'This invoice changed or expired while you were editing. Reloaded the latest row — review and retry.',
+        );
+      }
       if (res.status === 403) {
         throw new Error('Only an admin can approve. Corrections still need a Telegram Approve tap.');
       }
-      if (!res.ok) throw new Error('Failed to approve invoice');
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { error?: unknown };
+        const detail = typeof body.error === 'string' ? body.error : 'Failed to approve invoice';
+        throw new Error(detail);
+      }
+      setConflict(false);
       message.success('Invoice stored as approved. Sync to Tally from the Ledger when ready.');
       navigate('/');
     } catch (err) {
       message.error(err instanceof Error ? err.message : 'Save failed');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleReject = async () => {
+    if (!invoice || !id) return;
+    const expectedUpdatedAt = isoTimestamp(invoice.updatedAt);
+    if (!expectedUpdatedAt) {
+      message.error('Missing updated_at on this row. Reload before rejecting.');
+      return;
+    }
+    setRejecting(true);
+    try {
+      const res = await fetch(`${API_BASE}/api/invoices/${id}/reject`, {
+        method: 'POST',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ expectedUpdatedAt }),
+      });
+      if (res.status === 409) {
+        setConflict(true);
+        try {
+          const fresh = await fetchInvoice(id);
+          setInvoice(fresh);
+          applyInvoiceToForm(form, fresh);
+        } catch {
+          /* keep the conflict banner even if reload fails */
+        }
+        throw new Error(
+          'This invoice changed or expired while you were editing. Reloaded the latest row — review and retry.',
+        );
+      }
+      if (res.status === 403) {
+        throw new Error('Only an admin can reject. Clerks review here; an admin taps Reject on Telegram or this page.');
+      }
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { error?: unknown };
+        const detail = typeof body.error === 'string' ? body.error : 'Failed to reject invoice';
+        throw new Error(detail);
+      }
+      setConflict(false);
+      message.success('Invoice rejected. Nothing was posted to Tally.');
+      navigate('/');
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : 'Reject failed');
+    } finally {
+      setRejecting(false);
     }
   };
 
@@ -117,37 +203,85 @@ export function RecordEditPage() {
 
   const extracted = invoice.extractedData;
   const canApprove = sessionRole() === 'admin' && invoice.status === 'pending';
+  const rasterPreview = /\.(jpe?g|png|webp|gif)$/i.test(invoice.imagePath);
+  const documentType = extracted?.documentType?.value ?? invoice.documentType ?? 'UNKNOWN';
 
   return (
-    <div style={{ padding: 24, maxWidth: 1100, margin: '0 auto' }}>
+    <div style={{ maxWidth: 1100, margin: '0 auto' }}>
       <Row gutter={[24, 24]}>
         <Col xs={24} md={12}>
-          <Card title="Original scanned document">
-            <img
-              src={mediaUrl(invoice.imagePath)}
-              alt="Original upload"
-              style={{ width: '100%', maxHeight: 450, objectFit: 'contain' }}
-            />
+          <Card title="Original document">
+            {rasterPreview ? (
+              <img
+                src={mediaUrl(invoice.imagePath)}
+                alt="Original upload"
+                style={{ width: '100%', maxHeight: 450, objectFit: 'contain' }}
+              />
+            ) : (
+              <Alert
+                type="info"
+                showIcon
+                message="This intake is a PDF or spreadsheet. The original file is stored; there is no raster preview."
+                description={invoice.imagePath.split(/[\\/]/).pop()}
+              />
+            )}
           </Card>
         </Col>
         <Col xs={24} md={12}>
           <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-            <ApprovalCard
-              vendorName={extracted.vendorName.value}
-              totalAmount={Number(invoice.totalAmount || 0)}
-              status={invoice.status}
-              overallConfidence={Number(invoice.overallConfidence)}
-              taxType={invoice.taxType}
-              extracted={extracted}
-            />
+            {conflict ? (
+              <Alert
+                type="error"
+                showIcon
+                message="Optimistic concurrency: this row moved under you"
+                description="Save sends the loaded updated_at. A 24-hour expiry sweep or another editor wins. The form was reloaded — check the fields and save again."
+              />
+            ) : null}
+            {extracted ? (
+              <ApprovalCard
+                vendorName={extracted.vendorName.value}
+                totalAmount={Number(invoice.totalAmount || 0)}
+                status={invoice.status}
+                overallConfidence={Number(invoice.overallConfidence)}
+                taxType={invoice.taxType}
+                extracted={extracted}
+              />
+            ) : (
+              <Alert
+                type="warning"
+                showIcon
+                message="extracted_data could not be parsed. Totals on this page still come from the invoice row Ben stored."
+              />
+            )}
+            {invoice.taxType === 'UNKNOWN' && documentType !== 'BILL_OF_SUPPLY' ? (
+              <Alert
+                type="warning"
+                showIcon
+                message="Tax type is UNKNOWN. Missing or malformed GSTIN never defaults to intra-state. HITL must pick the treatment."
+              />
+            ) : null}
             <Card
               title={
-                <Space>
+                <Space wrap>
                   <span>Edit and verify fields</span>
                   <Tag color={invoice.status === 'approved' ? 'green' : 'gold'}>
                     {invoice.status.toUpperCase().replace(/_/g, ' ')}
                   </Tag>
+                  {extracted?.ingestLane ? <Tag>{extracted.ingestLane.replace('_', ' ')}</Tag> : null}
+                  <TaxBreakdownBadge taxType={invoice.taxType} documentType={documentType} />
                 </Space>
+              }
+              extra={
+                <Button
+                  size="small"
+                  icon={<ReloadOutlined />}
+                  onClick={() => {
+                    setConflict(false);
+                    void loadInvoice();
+                  }}
+                >
+                  Reload
+                </Button>
               }
             >
               <Form form={form} layout="vertical" onFinish={(values) => void handleSaveAndApprove(values)}>
@@ -155,7 +289,7 @@ export function RecordEditPage() {
                   label={
                     <Space>
                       Vendor / party name
-                      {lowConfidence(extracted.vendorName.confidence) ? (
+                      {lowConfidence(extracted?.vendorName.confidence) ? (
                         <Tag color="orange">low confidence</Tag>
                       ) : null}
                     </Space>
@@ -184,8 +318,8 @@ export function RecordEditPage() {
                 <Form.Item
                   label={
                     <Space>
-                      Total amount
-                      {lowConfidence(extracted.totalAmount.confidence) ? (
+                      Total amount (Ben stored)
+                      {lowConfidence(extracted?.totalAmount.confidence) ? (
                         <Tag color="orange">low confidence</Tag>
                       ) : null}
                     </Space>
@@ -196,22 +330,72 @@ export function RecordEditPage() {
                   <InputNumber style={{ width: '100%' }} precision={2} addonBefore="₹" />
                 </Form.Item>
 
-                <Form.Item label="Tax type">
-                  <Input value={invoice.taxType} disabled />
+                <Form.Item
+                  extra="15-character GSTIN. First two digits are the state code Ben uses for CGST+SGST vs IGST."
+                  label="Vendor GSTIN"
+                  name="vendorGstin"
+                  rules={[
+                    {
+                      pattern: /^$|^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/,
+                      message: '15-character GSTIN required',
+                    },
+                  ]}
+                  normalize={(value: string | undefined) => value?.trim().toUpperCase() ?? ''}
+                >
+                  <Input placeholder="Not extracted" disabled={!canApprove} />
                 </Form.Item>
+                <Form.Item
+                  extra="Missing either GSTIN keeps tax type UNKNOWN and stays HITL."
+                  label="Buyer GSTIN"
+                  name="buyerGstin"
+                  rules={[
+                    {
+                      pattern: /^$|^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/,
+                      message: '15-character GSTIN required',
+                    },
+                  ]}
+                  normalize={(value: string | undefined) => value?.trim().toUpperCase() ?? ''}
+                >
+                  <Input placeholder="Not extracted" disabled={!canApprove} />
+                </Form.Item>
+                <Form.Item label="Tax breakdown (server determineTaxType, not a model)">
+                  <TaxBreakdownBadge taxType={invoice.taxType} documentType={documentType} />
+                </Form.Item>
+                <Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>
+                  Save sends expectedUpdatedAt={invoice.updatedAt || 'missing'} so a mid-edit
+                  expiry cannot overwrite this row.
+                </Text>
 
-                <Space style={{ width: '100%', justifyContent: 'flex-end', marginTop: 16 }}>
+                <Space style={{ width: '100%', justifyContent: 'flex-end', marginTop: 16 }} wrap>
+                  <Popconfirm
+                    title="Reject this invoice?"
+                    description="Status becomes rejected. This does not post to Tally."
+                    okText="Reject"
+                    okButtonProps={{ danger: true }}
+                    cancelText="Keep pending"
+                    onConfirm={() => void handleReject()}
+                  >
+                    <Button danger disabled={!canApprove} loading={rejecting}>
+                      Reject
+                    </Button>
+                  </Popconfirm>
                   <Button icon={<CloseOutlined />} onClick={() => navigate('/')}>
                     Cancel
                   </Button>
-                  <Button type="primary" htmlType="submit" icon={<CheckOutlined />} disabled={!canApprove}>
+                  <Button
+                    type="primary"
+                    htmlType="submit"
+                    icon={<CheckOutlined />}
+                    disabled={!canApprove}
+                    loading={saving}
+                  >
                     Save &amp; Approve
                   </Button>
                 </Space>
                 {!canApprove ? (
                   <Text type="secondary">
-                    Approve is admin-only and does not export to Tally. Clerks review here; an admin
-                    taps Approve on Telegram or this page.
+                    Approve and Reject are admin-only and do not export to Tally. Clerks review here;
+                    an admin taps Approve or Reject on Telegram or this page.
                   </Text>
                 ) : null}
               </Form>

@@ -10,7 +10,10 @@
     "dev:pwa": "pnpm --filter @gwen/frontend-pwa dev",
     "db:generate": "pnpm --filter @gwen/backend db:generate",
     "db:migrate": "pnpm --filter @gwen/backend db:migrate",
+    "db:seed": "pnpm --filter @gwen/backend db:seed",
+    "db:seed-admin": "pnpm --filter @gwen/backend db:seed-admin",
     "db:studio": "pnpm --filter @gwen/backend db:studio",
+    "test": "pnpm --filter @gwen/backend test",
     "typecheck": "pnpm -r run typecheck"
   },
   "devDependencies": {

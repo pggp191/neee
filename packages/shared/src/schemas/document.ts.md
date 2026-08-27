@@ -12,6 +12,18 @@ export const FieldWithConfidenceSchema = <T extends z.ZodTypeAny>(valueSchema: T
 // 2-digit state code | 5 letters PAN | 4 digits | 1 letter | entity code | 'Z' | checksum
 export const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
 
+/** Unanchored GSTIN for CPU ingest of a whole page. Validate each hit with GSTIN_REGEX. */
+export const GSTIN_BODY_REGEX = /[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]/g;
+
+export function findGstins(text: string): string[] {
+  GSTIN_BODY_REGEX.lastIndex = 0;
+  const found: string[] = [];
+  for (const match of text.toUpperCase().matchAll(GSTIN_BODY_REGEX)) {
+    if (GSTIN_REGEX.test(match[0])) found.push(match[0]);
+  }
+  return [...new Set(found)];
+}
+
 export const GstinFieldSchema = z.string().regex(GSTIN_REGEX, 'Invalid GSTIN format');
 
 export const TaxTypeSchema = z.enum(['INTRA_STATE', 'INTER_STATE', 'UNKNOWN']);
@@ -33,6 +45,8 @@ export const DocumentTypeSchema = z.enum([
   'OTHER',           // Page was read, it is something else -> HITL
   'UNKNOWN',         // Could NOT be read. Distinct from OTHER, also HITL
 ]);
+
+export const IngestLaneSchema = z.enum(['PDF_TEXT', 'PDF_SCAN', 'XLSX', 'CSV', 'VISION']);
 
 export const LineItemSchema = z.object({
   id: z.string().uuid().optional(),
@@ -74,6 +88,7 @@ export const ExtractedInvoiceSchema = z.object({
   currency: FieldWithConfidenceSchema(z.string().default('INR')),
   lineItems: z.array(LineItemSchema).default([]),
   rawSummaryNotes: z.string().optional(),
+  ingestLane: IngestLaneSchema.optional(),
 });
 
 /**
@@ -144,6 +159,7 @@ export const InvoiceRecordSchema = z.object({
 export type ConfidenceScore = z.infer<typeof ConfidenceScoreSchema>;
 export type TaxType = z.infer<typeof TaxTypeSchema>;
 export type DocumentType = z.infer<typeof DocumentTypeSchema>;
+export type IngestLane = z.infer<typeof IngestLaneSchema>;
 export type LineItem = z.infer<typeof LineItemSchema>;
 export type ExtractedInvoice = z.infer<typeof ExtractedInvoiceSchema>;
 export type ApprovalStatus = z.infer<typeof ApprovalStatusSchema>;

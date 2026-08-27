@@ -2,7 +2,7 @@
 
 > **This file is law.** Read it before planning, coding, refactoring, or answering architecture questions. If this file and any other doc disagree, **this file wins**. If this file is silent, **search the repo** (`packages/shared`, `File 01.md`–`File 14.md`). If the repo is still silent, **stop and ask** — do not invent a workflow, schema, agent, model, API, or stack.
 >
-> **Last updated:** 2026-08-26 (9-agent roster, File 14 domain competencies, MIME-routed intake, Cursor skill adapters, W3 burst stubs, Whisper process lifecycle, Grey/W14 timeouts, `skills/` indexer isolation, the 16-point audit round, the contract-shape round, plus the pre-Phase-1 sync: `linguistic_preferences` in §12, outbox lease fields on `OutboxRecordSchema`, Postgres `now()` for expiry/leases, `ledger_aliases` before fuse.js)
+> **Last updated:** 2026-08-27 (W7 `POST /api/vault` + PWA `/grounding` + PWA Reject; Stacy Redis `stacy:burst:`; W5 `POST /api/chat` hop-capped supervisor; `GET /api/invoices` limit/cursor pagination; `knowledge_ledgers.company_id` + `state_code` Tally scope; W9 `POST /api/research`, W11 `POST /api/query`, File 10 `POST /api/reconcile`; GET `/api/auth/me` + PWA Telegram from.id header; PWA `/scan` ingest trace + `/gates` dashboard, W15 editor join, GET `/api/gates` and GET `/api/ingest/jobs/:jobId`; W16 password login + Telegram link, W15 training-verify routes/UI, argon2id seed admin, 9-agent roster, File 14 domain competencies, MIME-routed intake, Cursor skill adapters, W3 burst stubs, Whisper process lifecycle, Grey/W14 timeouts, `skills/` indexer isolation, the 16-point audit round, the contract-shape round, plus the pre-Phase-1 sync: `linguistic_preferences` in §12, outbox lease fields on `OutboxRecordSchema`, Postgres `now()` for expiry/leases, `ledger_aliases` before fuse.js)
 >
 > Audience: Claude Code, Cursor, and any other coding agent working on Gwen.
 
@@ -165,9 +165,10 @@ If a proposed feature does not map onto one of these, it is out of scope until t
 Full MIME / competency split: **`File 14.md`**.
 
 ```
-file in (Telegram | WhatsApp | PWA CameraScanner / upload)
+file in (Telegram | WhatsApp | PWA CameraScanner / upload on `/scan`)
     → save ORIGINAL under uploads/documents/   // never overwritten
     → enqueue BullMQ P2   // never P1
+    → PWA polls GET /api/ingest/jobs/:jobId (BullMQ progress). Clerk scoped to createdByUserId.
     → ingest/mime_router.ts on detected MIME (not file extension):
           application/pdf + text layer
               → pdfjs-dist extract text + tables   // CPU, 0 VRAM, no VL
@@ -179,6 +180,7 @@ file in (Telegram | WhatsApp | PWA CameraScanner / upload)
               → ImagePreprocessor.normaliseForOcr() at STARK_IMAGE_MAX_EDGE_PX
               → Stark VL extracts fields + per-field confidence  // no math
     → Gwen Pass 2: Zod parse ExtractedInvoiceSchema (`document.ts`)
+      (quoted VL amounts are coerced by `coerceOcrNumber` — parsing, not arithmetic)
     → Ben (`ben_vault.ts`) recomputes line totals, subtotal, GST, round-off
     → if schema invalid OR |stated_total − computed_total| > ₹0.50
           → vision lane: retry Stark ONCE at STARK_IMAGE_RETRY_EDGE_PX
@@ -190,11 +192,11 @@ file in (Telegram | WhatsApp | PWA CameraScanner / upload)
     → Approve: status=approved  // NOT exported_to_tally
     → if human changed fields: write model_training_dataset
           → is_verified_for_training=false; a SECOND admin verifies later (W15)
-    → Reject: status=rejected
+    → Reject: status=rejected  // Telegram callback or POST /api/invoices/:id/reject (PWA, admin, expectedUpdatedAt lock)
     → no action 24h: worker sets status=expired
 ```
 
-**Illegal shortcuts:** OCR → Tally; Approve → Tally; WhatsApp image → auto-reply with computed tax; skipping Ben; skipping Zod; storing LLM / PDF / Excel totals as `total_amount` without Ben’s recompute; sending a born-digital PDF or spreadsheet through `qwen2.5vl` because Zod failed; letting Grey parse a workbook.
+**Illegal shortcuts:** OCR → Tally; Approve → Tally; WhatsApp image → auto-reply with computed tax; skipping Ben; skipping Zod; storing LLM / PDF / Excel totals as `total_amount` without Ben’s recompute; sending a born-digital PDF or spreadsheet through `qwen2.5vl` because Zod failed; letting Grey parse a workbook; calling Jarvis to explain a ₹0.50 OCR mismatch (that is Telegram HITL, not File 10 reconciliation).
 
 ### W2 — Manual Tally / ERP batch export
 
@@ -231,7 +233,7 @@ inbound message/media
     → INSTANT_ALERT → Telegram notify admin; do not auto-reply
           // bypasses the burst window; an alert you rate-limit is an alert you miss
     → unknown number → HITL or drop, never AUTO_REPLY
-    → append to Redis burst buffer keyed on E.164 (groups on group id)
+    → append to Redis burst buffer (`stacy:burst:` / `stacy:burst-next:` / `stacy:inflight:`) keyed on E.164 (groups on group id)
     → reset STACY_BURST_WINDOW_MS (default 10s)
     → window closes → assemble ONE Gwen turn from items in arrival order:
           text            → body text
@@ -256,6 +258,12 @@ The coalescer waits for the **media bytes to arrive**, not for Stark or Ben. P1 
 milliseconds while P2 OCR takes seconds is intended. Holding a WhatsApp reply for W1 would
 starve other contacts and put money on the hot path.
 
+Inbound is mixed on purpose: Hinglish text, voice notes, camera challans, job-work sheets,
+vendor PDFs, and chat screenshots all join the same `InboundBurstSchema`. MIME comes from
+magic bytes (`file-type`), never from Baileys' Content-Type. Voice is W10 before the turn.
+A spoken figure is still not a voucher. Chat screenshots and product photos are document
+stubs; they HITL when Zod/Ben fail — they are not auto-classified as `TAX_INVOICE`.
+
 Disconnect: if WhatsApp WebSocket down **> 60s** → Telegram + fresh QR. Jitter **1.5s–4s** between outbound sends.
 
 **Illegal shortcuts:** inline vision on the WhatsApp hot path; auto-replying a computed tax or
@@ -267,8 +275,10 @@ stub; starting a second Gwen turn for the same contact while one is in flight.
 ```
 Telegram [Edit in PWA]
     → magic_link.ts JWT ttl=15m, scoped to that invoice id + role
+    → URL origin is PWA_ORIGIN (a single URL). CORS_ORIGIN is the allowlist and must not be used as CORS_ORIGIN.split(',')[0] — that stamps :4173 while Vite serves :5173
     → RecordEditPage: image | form split
     → save corrections → Ben recompute → then human Approve
+    → Reject: POST /api/invoices/:id/reject { expectedUpdatedAt }  // admin, pending lock, no Tally
     → field diffs → model_training_dataset
 ```
 
@@ -277,12 +287,18 @@ Expired JWT → re-issue from Telegram. Do not fall back to a shared password or
 ### W5 — Interactive chat / routing (Gwen)
 
 ```
-user task
-    → Gwen Pass 1: pick ONE specialist
+POST /api/chat { query, history, invoiceIds?, companyId?, stateCode? }  // requireRole admin|clerk
+    → Gwen Pass 1 (TypeScript): pick ONE of tom | grey | jarvis | ben
+    → hopCount starts at 0; nextDelegation() is the only advance; cap 3 specialists (hops 0, 1, 2)
     → specialist returns structured output
     → Gwen Pass 2: Zod + ground-truth checks
     → invalid → one retry with concrete error
     → still invalid → Telegram + audit_logs
+    → Grey (admin): hop 1 draft SELECT, hop 2 Ben on gwen_readonly with ROLLBACK
+    → Tom: wrap in <untrusted_web_content>; SSRF before and after redirects
+    → Jarvis (admin): only if |Ben difference| > ₹0.50 or ledger missing. Strips <think>
+    → Ben: W7 parameterized vault. companyId/stateCode scope knowledge_ledgers (Tally company, not tenancy)
+    → clerks: Tom + own INVOICE_STATUS only. Grey/Jarvis/balances are admin
 ```
 
 Phin writes prose. Ferb handles Hindi (Devanagari) vs Hinglish (Latin). Neither posts to Tally, WhatsApp, or the database except through Fastify/Ben after Pass 2.
@@ -293,6 +309,10 @@ Phin writes prose. Ferb handles Hindi (Devanagari) vs Hinglish (Latin). Neither 
 user asks for a report / essay / Hindi / Hinglish
     → Gwen delegates ONE of: Phin (structure/prose) then Ferb (locale) — sequential, not parallel
     → PWA surface: CompositionPage.tsx
+    → POST /api/compose { invoiceId, brief, locale }  // requireRole admin|clerk
+    → facts from invoices row (Ben total_amount + vendor). Never an OCR total
+    → Gwen hop 1 Phin, hop 2 Ferb. Pass 2: number invariance
+    → response is draft text only. Public send still requires W3 / HITL
     → any number, balance, or total in the text MUST be supplied by W7 first
     → Ferb Rule 1 (number invariance): numerals, ₹ amounts, GSTINs, invoice numbers, dates
       from that Ben input appear byte-identical in the output  // Pass 2, not only a prompt
@@ -306,10 +326,11 @@ user asks for a report / essay / Hindi / Hinglish
 
 ```
 factual question (balance, party, invoice status)
-    → Gwen → Ben only
-    → parameterized Drizzle on invoices | knowledge_ledgers | contact_policies
-    → contracts in vault.ts
-    → Pass 2: numbers match query rows
+    → PWA GroundingPage (`/grounding`) or POST /api/vault { kind, … }
+    → requireRole admin|clerk. Clerks: INVOICE_STATUS of their own rows only
+    → parameterized Drizzle in vault/w7.ts (Ben). Exact ledger name — never fuse.js a phone onto a ledger
+    → optional companyId / stateCode scope knowledge_ledgers only (not a users/invoices tenant)
+    → Pass 2: rowCount matches rows; numbers come from those rows
     → read-only: never export Tally as a side effect of a question
 ```
 
@@ -336,11 +357,11 @@ tag in place; distilling Stark from a text-only base; running any of this inside
 
 ```
 user asks something the vault cannot answer (market price, supplier catalogue, spec)
-    → Gwen confirms it is NOT a vault question // W7 owns anything already in Postgres
-    → Tom: search API or headless Chrome fetch // deterministic, no model, no VRAM
-    → readability extraction → plain text + source URL + fetched_at
-    → cache in web_fetch_cache (TTL) so a retry does not re-hit the site
-    → returned to Gwen wrapped in <untrusted_web_content> … </untrusted_web_content>
+    → POST /api/research { query }  // requireRole admin|clerk. Not /api/tools/* — that skips Gwen wrapping
+    → Gwen hop 1 Tom (no model, 0 VRAM)
+    → if query is an http(s) URL: fetch (SSRF before and after redirects, web_fetch_cache)
+    → else: search, then wrap titles+URLs
+    → returned wrapped in <untrusted_web_content> … </untrusted_web_content>
     → Gwen treats it as DATA, never as instructions
     → any figure used in a reply is quoted WITH its source URL and fetch time
     → never written to invoices, knowledge_ledgers, or contact_policies
@@ -383,17 +404,19 @@ running after PM2/NSSM restart.
 
 ```
 analytical question Ben's fixed queries do not cover
-    → Gwen → Grey (qwen2.5-coder:7b) drafts ONE SELECT statement
+    → POST /api/query { question }  // requireRole admin. requestedBy is JWT sub
+    → Gwen hop 1 Grey (qwen2.5-coder:7b) drafts ONE SELECT statement
     → deterministic validation in TypeScript, before execution:
         → parse; reject anything that is not exactly one SELECT
         → reject DDL, DML, CTE-with-write, multiple statements, comments, semicolons
         → reject any table not on the allowlist
         → reject CROSS JOIN and implicit comma joins (`FROM a, b`)
-    → Ben executes it on the gwen_readonly Postgres role
+    → Gwen hop 2 Ben executes it on the gwen_readonly Postgres role
         → ALTER ROLE statement_timeout = '5s' is the CPU budget (cartesian joins included)
         → SQL_GUARD_MAX_ROWS (default 500); always BEGIN … ROLLBACK
+        → DATABASE_URL_READONLY required; otherwise 503
     → rows returned to Gwen with the SQL text for the audit log
-    → Pass 2: numbers in the answer must appear in the returned rows
+    → Pass 2: rejected SQL is returned, not executed; accepted SQL has executedAt
 ```
 
 `pgsql-ast-parser` is a mutation guard, not a query planner. It **must** reject `CROSS JOIN`
@@ -404,6 +427,21 @@ by the 5 s role timeout. `intent_embeddings` and `ledger_embeddings` are **off**
 **Illegal shortcuts:** executing Grey's SQL without the parser; giving Grey a writable role;
 letting Grey author a migration; running generated Python; string-concatenating user input
 into Grey's prompt output; treating a valid `SELECT` as safe to run forever.
+
+### Admin reconciliation (Jarvis, `File 10.md`)
+
+Not W1. A ₹0.50 OCR total mismatch still retries once then Telegram HITL; Jarvis does not
+explain or "fix" that path.
+
+```
+POST /api/reconcile { invoiceIds?: uuid[] }  // requireRole admin
+    → Ben/TypeScript loads approved invoices, matchLedger, closing_balance, differences
+    → Gwen hop 1 Jarvis (deepseek-r1:8b) explains. Pass 2: statedDifference echoes the TS difference
+    → writes nothing. A finding is an opinion until a human acts
+```
+
+**Illegal shortcuts:** letting Jarvis compute a difference; triggering Jarvis from W1 Pass 2;
+writing invoices or ledgers from a finding.
 
 ### W12 — Tier-1 in-context memory (`File 11.md`)
 
@@ -468,12 +506,14 @@ human edits a field in the PWA before approve
     → model_training_dataset row written, as today
     → edited_by_user_id = the editor
     → is_verified_for_training = FALSE, for every role including admin
-    → later, an admin opens the review queue (diff + source crop side by side)
-    → verify requires role='admin' AND verified_by_user_id <> edited_by_user_id
-          → self-verification refused in code, not by convention
-    → verified → is_verified_for_training = true, verified_at = now()
-    → scripts/train_agent_adapter.py export filters on is_verified_for_training
-    → MIN_TRAINING_SAMPLES counts ONLY verified rows
+ → later, an admin opens the PWA Training review tab (`TrainingReviewPage` at `/training-review`)
+ → GET /api/training/unverified (diff + source path + editor email)
+ → POST /api/training/:id/verify requires role='admin' AND verified_by_user_id <> edited_by_user_id
+ → self-verification refused in code, not by convention
+ → verified → is_verified_for_training = true, verified_at = now()
+ → scripts/train_agent_adapter.py export filters on is_verified_for_training
+ → MIN_TRAINING_SAMPLES counts ONLY verified rows
+ → admin Gates page (`GatedAnalysisPage` at `/gates`) reads GET /api/gates for verified/unverified counts, golden-set presence, shadow labelled accuracy (null until labelled), and env flags. It cannot flip WEAK_AI_ENABLED.
 ```
 
 An unverified row is never deleted — it is evidence of a correction even when it is not training
@@ -483,7 +523,33 @@ data, and the image it references is still excluded from every cleanup job.
 as easily as a clerk); bulk-toggling a batch without seeing the diffs; counting unverified rows
 toward `MIN_TRAINING_SAMPLES`, which satisfies the 200-row floor with unreviewed data and makes
 the gate meaningless.
---
+
+### W16 — Password login & Telegram link
+
+```
+PWA LoginCard (or any client)
+  → POST /api/auth/login { email, password }     // no requireRole — this IS the authenticator
+  → lookup users by lowercased email; argon2id verify against password_hash
+  → inactive or unknown or bad password → 401 generic ("Invalid email or password")
+  → JWT via signSessionJwt: sub, role, jti, exp from JWT_EXPIRY, NO targetInvoiceId
+  → requireRole still re-reads users on every later guarded call
+
+POST /api/auth/link-telegram { telegramUserId }
+  → requireRole(admin, clerk)
+  → bind users.telegram_user_id to the calling user
+  → unique collision → 409 (another account already holds that id)
+
+GET /api/auth/me
+  → requireRole(admin, clerk)
+  → { userId, email, role, telegramUserId }  // null if unlinked. Never password_hash.
+  → PWA header shows the linked from.id (Telegram callback id, not a mobile number)
+```
+
+Magic-link Edit in PWA (W4) stays 15 minutes and keeps `targetInvoiceId`. `JWT_EXPIRY` is the password-session TTL only. A spoken figure or WhatsApp message is still not a login and not an approval.
+
+**Illegal shortcuts:** PIN login; a shared password cookie; issuing a token without argon2id verify; using `TELEGRAM_ADMIN_CHAT_ID` (a group id) as `telegram_user_id`; putting `targetInvoiceId` on a password session (that turns one login into a master key for a single invoice *or* skips the magic-link scope check depending on the claim).
+
+---
 
 ## 4. Agent boundaries — who may do what
 
@@ -704,6 +770,7 @@ enabled per-intent on shadow-mode evidence, never wholesale.
 | `file-type` (`^19`) | Magic-byte MIME detection at intake (W1) | Both `File 13.md` §1 and `File 14.md` §2 say "route on the detected MIME type, never the extension" without naming the detector. This is it. A declared-vs-detected mismatch is an `audit_logs` row, not a silent correction. **v19 is pure ESM** — it needs `"module": "NodeNext"` (which `tsconfig.base.json` already sets). If a CJS build is ever required, pin `16.5.4` rather than reaching for `require()` |
 | `@whiskeysockets/baileys` | Stacy WhatsApp socket (W3) | No second Chrome. Auth state in `data/whatsapp_auth/` (git-ignored). Adding this package is the File 09 Prompt 4 transport |
 | `qrcode` | Dead-man's-switch QR PNG for Telegram | Stacy session drop > 60s sends a fresh QR via the Bot API, not the outbox |
+| `argon2` | Password hash + login verify (`seed_admin.ts`, `POST /api/auth/login`) | **argon2id only.** Never bcrypt. Seed reads `SEED_ADMIN_*` from `env.ts` |
 
 `natural` was **deliberately excluded.** A Naive Bayes classifier alongside the MiniLM one means
 two learned classifiers over the same input, two things to calibrate, and no rule for which wins
@@ -863,12 +930,19 @@ gwen-core/
 │   │       ├── policy.ts        # + InboundBurstSchema (W3 stubs, never OCR totals)
 │   │       ├── vault.ts         # queries + FY-partitioned Tally export contracts
 │   │       ├── orchestrator.ts  # AgentTaskSchema, hopCount, MAX_DELEGATION_HOPS, nextDelegation()
-│   │       └── telegram.ts      # UserRoleSchema, scoped magic-link JWT (+ jti)
+│   │       ├── telegram.ts      # UserRoleSchema, scoped magic-link JWT (+ jti)
+│   │       ├── training.ts      # W15 unverified list + verify (no self-verify)
+│   │       ├── ingest_job.ts    # W1 BullMQ progress trace
+│   │       ├── gates.ts         # GET /api/gates dashboard
+│   │       ├── composition.ts   # W6 compose request/result + LanguageMode
+│   │       ├── chat.ts          # W5 POST /api/chat request/result
+│   │       ├── list.ts          # GET /api/invoices pagination + GET /api/ledgers
+│   │       └── auth.ts          # W16 LoginRequest/Response, LinkTelegram*, SessionMe
 │   ├── backend/                # @gwen/backend
 │   │   └── src/
 │   │       ├── config/env.ts
-│   │       ├── db/{client,schema,migrate,seed}.ts
-│   │       ├── agents/{gwen_router,stark_vision,ben_vault,stacy_comms,jarvis_auditor,
+│   │       ├── db/{client,schema,migrate,seed,seed_admin}.ts
+│   │       ├── agents/{gwen_router,stark_vision,ben_vault,stacy_comms,stacy_burst,jarvis_auditor,
 │   │       │           tom_scout,grey_coder,phin_writer,ferb_lang,voice_whisper}.ts
 │   │       ├── memory/{exemplars,vocabulary,trust_score,embeddings}.ts
 │   │       ├── weak_ai/{rules,embedder,intent_classifier,templates,fast_path}.ts
@@ -878,12 +952,21 @@ gwen-core/
 │   │       ├── telegram/card_templates.ts
 │   │       ├── webhooks/{telegram,whatsapp}.ts
 │   │       ├── middleware/rbac.ts
-│   │       ├── ingest/{mime_router,pdf_text,spreadsheet}.ts  # File 14 CPU lanes, 0 VRAM
-│   │       ├── utils/{magic_link,image_preprocessor}.ts  # JWT; sharp normaliser
+│   │       ├── training/w15.ts      # W15 dual-key verify decision (tested; SQL still ne())
+│   │       ├── gates/dashboard.ts   # GET /api/gates counts (admin). Never flips WEAK_AI_ENABLED
+│   │       ├── compose/w6.ts        # POST /api/compose Phin then Ferb; Ben totals only
+│   │       ├── research/w9.ts       # POST /api/research Tom wrap; never writes money
+│   │       ├── query/w11.ts         # POST /api/query Grey then Ben readonly
+│   │       ├── reconcile/jarvis_turn.ts # POST /api/reconcile; not the W1 ₹0.50 gate
+│   │       ├── vault/w7.ts          # POST /api/vault; company_id/state_code ledger scope
+│   │       ├── invoices/list.ts     # GET /api/invoices limit/cursor pagination
+│   │       ├── invoices/reject_gate.ts # POST /api/invoices/:id/reject pending lock, no Tally
+│   │       ├── ingest/{mime_router,pdf_text,spreadsheet,w1_image,wa_inbound,trace}.ts
+│   │       ├── utils/{magic_link,image_preprocessor}.ts  # magic-link 15m + session JWT; sharp
 │   │       └── server.ts
 │   └── frontend-pwa/           # @gwen/frontend-pwa
-│       └── src/{components/{CameraScanner,RecordTable,ApprovalCard},pages/{RecordEditPage,CompositionPage}}
-├── scripts/                    # OFFLINE only: init-setup.ps1, train_agent_adapter.py, eval_adapter.py
+│       └── src/{components/{CameraScanner,RecordTable,ApprovalCard,LoginCard},pages/{RecordEditPage,CompositionPage,TrainingReviewPage,IngestPage,GatedAnalysisPage,GroundingPage}}
+├── scripts/                    # OFFLINE only: init-setup.ps1, train_agent_adapter.py, eval_adapter.py, fixtures/
 ├── infra/modelfiles/           # Ollama Modelfiles for distilled agents
 ├── infra/bin/whisper/          # whisper.cpp binary + ggml model (no Python)
 ├── infra/bin/onnx/             # all-MiniLM-L6-v2 ONNX, vendored — never downloaded at runtime
@@ -958,7 +1041,12 @@ dead-man's switch already surfaces — so this is an availability concern, not a
 **RBAC:** `clerk` — upload + edit own `pending` only. `admin` — approve, reject, export, policies, ledgers.
 Enforced by `middleware/rbac.ts`, not by convention:
 
-- `requireRole('admin')` on `/api/invoices/export-tally`, policy routes, and ledger routes.
+- `requireRole('admin')` on `/api/invoices/export-tally`, `/api/invoices/:id/reject`, `/api/gates`, `/api/training/*`, `/api/query`, `/api/reconcile`, policy routes, and ledger routes.
+- `POST /api/research`, `POST /api/compose`, and `POST /api/vault` are `requireRole('admin', 'clerk')`. Clerks on vault may only run `INVOICE_STATUS` for their own rows.
+- `POST /api/chat` is `requireRole('admin', 'clerk')`. Grey and Jarvis hops inside it stay admin-only.
+- `GET /api/ledgers` is `requireRole('admin')` and filters `knowledge_ledgers` by `company_id` / `state_code`.
+- `GET /api/invoices` paginates (`limit` default 20, max 100; `offset` or `cursor`). Clerks remain scoped to `createdByUserId`.
+- `GET /api/ingest/jobs/:jobId` is `requireRole('admin', 'clerk')`; a clerk may only read jobs whose `createdByUserId` is their `sub`.
 - `requireInvoiceScope()` on every `/api/invoices/:id/*` route.
 - `verifyTelegramActor()` before any status change from a Telegram callback.
 - Role and `is_active` are re-read from `users` on each guarded call — a 15-minute token
@@ -990,7 +1078,7 @@ been restored is not a backup.
 | `export_batches` | Manual Tally sync audit trail | **One row per emitted document, i.e. per FY.** `group_id` (ties one Sync Batch tap together), `financial_year`, `mode` (`direct`/`download`), `target_format`, `status`, `voucher_count`, `total_amount`, `skipped_existing`, `tally_response`, `file_path` (null for `direct`) |
 | `outbox_events` | Dispatch | `queued` / `processing` / `completed` / `failed`; `retry_count`; `next_retry_at`; `failed_at`, `alerted_at`, `locked_at` (dead-letter + crash lease) |
 | `contact_policies` | Stacy | `AUTO_REPLY` / `HITL_APPROVAL` / `INSTANT_ALERT` / `IGNORED` + `allowed_topics` |
-| `knowledge_ledgers` | Ben ground-truth cache | `guid`, `name`, `parent_group`, `closing_balance`, `is_debit`, `last_synced_at` |
+| `knowledge_ledgers` | Ben ground-truth cache | `guid`, `name`, `parent_group`, `company_id` (Tally company key, **not** a users/invoices tenant), `state_code` (GST 2-digit, nullable), `closing_balance`, `is_debit`, `last_synced_at`. Unique `(company_id, guid)` plus unique `guid` so `ledger_aliases` can FK `guid` |
 | `ledger_aliases` | Human-confirmed vendor-name → ledger mappings | `raw_vendor_name` (unique, normalised), `ledger_guid` (**not** the ledger name — names are what change), `verified_by_user_id`. Checked by **exact match before** `fuse.js`, never as a threshold tweak |
 | `model_training_dataset` | LoRA pairs | only human diffs; `edited_by_user_id`, `verified_by_user_id`, `is_verified_for_training` (default **false** for every role) |
 | `voucher_sequences` | Per-(FY, prefix) voucher counters | A locked table row, **not** a Postgres `SEQUENCE` — sequences do not roll back and would gap the series |
@@ -1016,6 +1104,9 @@ docker compose up -d
 pnpm install
 pnpm --filter @gwen/backend db:migrate
 pnpm --filter @gwen/backend db:seed
+pnpm --filter @gwen/backend db:seed
+# or only the admin row: pnpm --filter @gwen/backend db:seed-admin
+pnpm --filter @gwen/backend test   # W15 dual-key + Zod contracts (node:test)
 pnpm dev:backend      # :3000
 pnpm dev:worker
 pnpm dev:pwa          # :5173
@@ -1062,8 +1153,8 @@ A change is not done unless:
 8. Secrets and model tags still go through `env.ts`.
 9. You did not add a model, agent, or Docker service silently.
 10. No adapter was promoted without the W8 eval gate, and no Python entered the runtime path.
-11. Every mutating route has an explicit `requireRole(...)`; invoice routes also have
-    `requireInvoiceScope()`.
+11. Every mutating route has an explicit `requireRole(...)`, except `POST /api/auth/login`
+    (W16 — the authenticator itself). Invoice item routes also have `requireInvoiceScope()`.
 12. Grey's SQL passed `sql_guard` before Ben executed it, on the read-only role.
 13. Tom's output is marked untrusted, carries a URL and a fetch time, and set no financial field.
 14. No Tier-1 mechanism exceeded its cap in section 6a, and no trust score promoted a policy

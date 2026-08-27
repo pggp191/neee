@@ -89,6 +89,9 @@ export const ReconciliationReportSchema = z.object({
 - `deepseek-r1` emits reasoning traces. Strip `<think>` blocks before storing or displaying; the
   trace is not part of the contract and must never be parsed for facts.
 
+**HTTP:** `POST /api/reconcile` (`requireRole('admin')`). Ben loads rows; Jarvis explains.
+Not W1: a ₹0.50 OCR mismatch is still Telegram HITL.
+
 ---
 
 ## 3. Tom — Web scout (`agents/tom_scout.ts`)
@@ -109,6 +112,8 @@ Gwen formulates the query (Tom does not decide what to search for)
 
 Gwen formulates the query because query formulation is a routing decision, and routing is
 Gwen's job. Tom executing a query it also invented would be an agent choosing its own inputs.
+
+**HTTP:** `POST /api/research` (`requireRole('admin', 'clerk')`). Not a raw `/api/tools/web-search`.
 
 ### Contract
 
@@ -204,6 +209,8 @@ Three separate stages because each is a different kind of guarantee: Grey is pro
 `sql_guard` is deterministic, and the read-only role is enforced by PostgreSQL itself. If
 `sql_guard` has a bug, the role still holds. If someone loosens the role, the parser still
 holds. Neither alone would be sufficient.
+
+**HTTP:** `POST /api/query` (`requireRole('admin')`). Grey drafts; Ben executes on `gwen_readonly`.
 
 ### `sql_guard/parser.ts` — validation rules
 

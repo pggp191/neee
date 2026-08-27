@@ -15,6 +15,9 @@ export const VaultQuerySchema = z.object({
   phoneNumber: z.string().optional(),
   fromDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   toDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  /** Tally company identifier. Scopes knowledge_ledgers; not a users/invoices tenant. */
+  companyId: z.string().trim().min(1).max(120).optional(),
+  stateCode: z.string().regex(/^[0-9]{2}$/).optional(),
 });
 
 export const VaultResultSchema = z.object({
@@ -23,6 +26,41 @@ export const VaultResultSchema = z.object({
   rowCount: z.number().int().nonnegative(),
   queriedAt: z.coerce.date(),
 });
+
+/** HTTP body is the query. Actor comes from the JWT, never the client. */
+export const VaultQueryBodySchema = VaultQuerySchema;
+
+const CLERK_VAULT_KINDS: ReadonlySet<VaultQueryKind> = new Set(['INVOICE_STATUS']);
+
+export function vaultQueryFieldError(query: VaultQuery): string | null {
+  switch (query.kind) {
+    case 'LEDGER_BALANCE':
+    case 'VENDOR_HISTORY':
+      return query.ledgerName?.trim() ? null : 'ledgerName is required';
+    case 'INVOICE_STATUS':
+      return query.invoiceId ? null : 'invoiceId is required';
+    case 'CONTACT_POLICY':
+      return query.phoneNumber?.trim() ? null : 'phoneNumber is required';
+    case 'APPROVED_TOTALS':
+      return null;
+    default:
+      return 'Unknown vault query kind';
+  }
+}
+
+/** Clerks may only ask invoice status of their own rows. Balances are admin. */
+export function vaultQueryForbiddenForRole(
+  kind: VaultQueryKind,
+  role: 'admin' | 'clerk',
+): string | null {
+  if (role === 'admin') return null;
+  if (CLERK_VAULT_KINDS.has(kind)) return null;
+  return 'Clerks may only query INVOICE_STATUS for their own documents';
+}
+
+export function vaultPass2RowCount(result: VaultResult): boolean {
+  return result.rowCount === result.rows.length;
+}
 
 export const TallySyncVoucherPayloadSchema = z.object({
   invoiceId: z.string().uuid(),
@@ -102,8 +140,13 @@ export const ExportBatchResultSchema = z.object({
 });
 
 export const GeneratedQueryRequestSchema = z.object({
-  question: z.string().min(1),
+  question: z.string().min(1).max(2000),
   requestedBy: z.string().uuid(),
+});
+
+/** HTTP body. `requestedBy` is the JWT `sub`, never a client-supplied actor. */
+export const GeneratedQueryBodySchema = z.object({
+  question: z.string().min(1).max(2000),
 });
 
 export const GeneratedQueryResultSchema = z.object({
@@ -119,6 +162,7 @@ export const GeneratedQueryResultSchema = z.object({
 
 export type VaultQueryKind = z.infer<typeof VaultQueryKindSchema>;
 export type VaultQuery = z.infer<typeof VaultQuerySchema>;
+export type VaultQueryBody = z.infer<typeof VaultQueryBodySchema>;
 export type VaultResult = z.infer<typeof VaultResultSchema>;
 export type TallySyncVoucherPayload = z.infer<typeof TallySyncVoucherPayloadSchema>;
 export type ExportMode = z.infer<typeof ExportModeSchema>;
@@ -128,4 +172,5 @@ export type ExportBatchPartition = z.infer<typeof ExportBatchPartitionSchema>;
 export type ExportBatchRequest = z.infer<typeof ExportBatchRequestSchema>;
 export type ExportBatchResult = z.infer<typeof ExportBatchResultSchema>;
 export type GeneratedQueryRequest = z.infer<typeof GeneratedQueryRequestSchema>;
+export type GeneratedQueryBody = z.infer<typeof GeneratedQueryBodySchema>;
 export type GeneratedQueryResult = z.infer<typeof GeneratedQueryResultSchema>;

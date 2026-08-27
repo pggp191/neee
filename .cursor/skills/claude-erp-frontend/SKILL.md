@@ -2,7 +2,8 @@
 name: claude-erp-frontend
 description: >
   Implements the Gwen React + Vite + Ant Design PWA. Use when building or changing
-  CameraScanner, RecordTable, ApprovalCard, RecordEditPage, CompositionPage, routing, or PWA UI.
+  LoginCard, CameraScanner, RecordTable, ApprovalCard, RecordEditPage, CompositionPage,
+  TrainingReviewPage, GroundingPage, routing, or PWA UI.
 ---
 
 # Gwen frontend PWA
@@ -15,11 +16,16 @@ Checklist: `skills/claude-erp-frontend/references/frontend-patterns.md`.
 
 ## Surfaces (do not invent pages)
 
+- `LoginCard` — W16 password sign-in (`POST /api/auth/login`). Never a PIN.
 - `CameraScanner` — original upload, `source='pwa'`, then W1
 - `RecordTable` — admin batch bar: count/sum in TypeScript, Sync Batch / Download XML (W2)
-- `RecordEditPage` — image \| form split, Ben recompute, then human Approve (W4)
+- `RecordEditPage` — image \| form split, Ben recompute, then human Approve or Reject (W4). Reject is admin, pending, `expectedUpdatedAt` lock, no Tally.
 - `CompositionPage` — Phin/Ferb; numbers must come from W7 first (W6)
 - `ApprovalCard` — display only; Approve still must not enqueue Tally
+- `TrainingReviewPage` — W15 admin queue (`/training-review`). Verify requires a different admin than the editor. Reject does not delete the row.
+- `IngestPage` (`/scan`) — CameraScanner plus live W1 trace from `GET /api/ingest/jobs/:jobId`.
+- `GatedAnalysisPage` (`/gates`) — admin shadow / distillation counters. Display only; cannot enable Weak-AI.
+- `GroundingPage` (`/grounding`) — W7 vault, W9 research, W11 Grey (admin), Jarvis reconcile (admin). Never Tally or WhatsApp send.
 
 ## Hard rules
 
@@ -27,4 +33,5 @@ Checklist: `skills/claude-erp-frontend/references/frontend-patterns.md`.
 - Currency via `formatInr()` → `₹1,23,456.78`. Dates `YYYY-MM-DD`.
 - Do not run OCR or GST math in the browser.
 - Magic-link JWT is 15 minutes and scoped to `targetInvoiceId`. Expired → re-issue from Telegram.
+- Password-session JWT has **no** `targetInvoiceId`. TTL is `JWT_EXPIRY`. Menu hiding is not RBAC.
 - After layout/behaviour changes: `playwright-cli` (desktop and a mobile viewport).

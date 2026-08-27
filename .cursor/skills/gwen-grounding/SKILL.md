@@ -1,9 +1,10 @@
 ---
 name: gwen-grounding
 description: >
-  Gwen grounding gates for Tom (untrusted web), Grey (one SELECT), whisper.cpp (voice is not
-  approval), and the W14 weak-AI cascade (route not answer). Use when changing tom_scout,
-  grey_coder, sql_guard, voice_whisper, weak_ai/, ONNX embeddings, or pgvector k-NN.
+  Gwen grounding gates for Tom (untrusted web), Grey (one SELECT), Ben vault (W7),
+  whisper.cpp (voice is not approval), and the W14 weak-AI cascade (route not answer).
+  Use when changing tom_scout, grey_coder, sql_guard, vault/w7, voice_whisper, weak_ai/,
+  ONNX embeddings, or pgvector k-NN.
 ---
 
 # Gwen grounding (Tom, Grey, Whisper, W14)
@@ -40,6 +41,16 @@ Grey drafts **one** `SELECT`. It never executes.
 6. Pass 2: numbers in the answer appear in returned rows. Log SQL in `audit_logs` even on reject.
 
 Grey does not author migrations, Python, or shell. Spreadsheets are W1 ingest, not Grey.
+
+## Ben vault — W7 (`vault/w7.ts`)
+
+PWA surface: `GroundingPage` (`/grounding`). HTTP: `POST /api/vault`.
+
+- Parameterized Drizzle. Exact ledger / vendor name. **Never** fuse.js a phone onto a ledger
+  and treat that as authorisation to disclose a balance.
+- Clerks: `INVOICE_STATUS` of their own rows only. Balances, policies, and approved totals are admin.
+- `companyId` / `stateCode` scope `knowledge_ledgers` (Tally company, not a Gwen tenant).
+- Pass 2: `rowCount` matches `rows`. Read-only. Never Tally.
 
 ## Whisper — W10 (`voice_whisper.ts`)
 

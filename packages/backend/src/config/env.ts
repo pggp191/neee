@@ -2,10 +2,39 @@ import { z } from 'zod';
 import * as dotenv from 'dotenv';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import tls from 'node:tls';
 
 const repoRootEnv = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../.env');
 dotenv.config({ path: repoRootEnv });
 dotenv.config();
+
+/**
+ * Node 24's bundled Mozilla CAs do not include the Windows store. curl/Telegram
+ * desktop use Schannel, so Bot API `fetch` fails with UNABLE_TO_VERIFY_LEAF_SIGNATURE
+ * until we merge `tls.getCACertificates('system')`. Node 20 has no such API — skip.
+ */
+function trustOsCertificateStore(): void {
+  const tlsWithStore = tls as typeof tls & {
+    getCACertificates?: (scope?: string) => string[];
+    setDefaultCACertificates?: (certs: readonly string[]) => void;
+  };
+  if (
+    typeof tlsWithStore.getCACertificates !== 'function' ||
+    typeof tlsWithStore.setDefaultCACertificates !== 'function'
+  ) {
+    return;
+  }
+  try {
+    tlsWithStore.setDefaultCACertificates([
+      ...tlsWithStore.getCACertificates(),
+      ...tlsWithStore.getCACertificates('system'),
+    ]);
+  } catch {
+    // Keep Node's bundled CAs if the OS store cannot be read.
+  }
+}
+
+trustOsCertificateStore();
 
 const envBool = (defaultValue: boolean) =>
   z.preprocess((value) => {
@@ -28,8 +57,10 @@ const EnvSchema = z.object({
   REDIS_PASSWORD: z.string().min(1),
 
   JWT_SECRET: z.string().min(16),
-  JWT_EXPIRY: z.string().default('15m'),
-  CORS_ORIGIN: z.string().default('http://localhost:4173,http://localhost:5173'),
+  JWT_EXPIRY: z.string().default('8h'),
+  CORS_ORIGIN: z.string().default('http://localhost:4173,http://localhost:5173,http://127.0.0.1:4173,http://127.0.0.1:5173'),
+  /** Single origin stamped into Telegram "Edit in PWA" links. CORS_ORIGIN is the allowlist. */
+  PWA_ORIGIN: z.string().url().default('http://127.0.0.1:5173'),
 
   OLLAMA_BASE_URL: z.string().url().default('http://127.0.0.1:11434'),
   MODEL_TIER: z.enum(['bootstrap', 'mixed', 'distilled']).default('bootstrap'),
@@ -45,11 +76,23 @@ const EnvSchema = z.object({
   TELEGRAM_ADMIN_CHAT_ID: z.string().min(1),
   TELEGRAM_WEBHOOK_SECRET: z.string().min(1),
 
+  // First admin (W15 / Telegram actor). Placeholders are refused by seed_admin.ts.
+  SEED_ADMIN_EMAIL: z.string().email().default('admin@example.com'),
+  SEED_ADMIN_PASSWORD: z.string().min(1).default('change_me_before_first_run'),
+  SEED_ADMIN_TELEGRAM_ID: z.string().min(1).default('your_numeric_telegram_user_id'),
+
   MEDIA_STORAGE_PATH: z.string().default('./uploads/documents'),
   MAX_FILE_SIZE_MB: z.coerce.number().positive().default(15),
 
   OUTBOX_LEASE_TIMEOUT_MS: z.coerce.number().int().positive().default(120_000),
+  MIN_TRAINING_SAMPLES: z.coerce.number().int().positive().default(200),
+  WEAK_AI_ENABLED: envBool(false),
+  WEAK_AI_MIN_CONFIDENCE: z.coerce.number().min(0).max(1).default(0.9),
+  WEAK_AI_MIN_MARGIN: z.coerce.number().min(0).max(1).default(0.08),
+  WEAK_AI_SHADOW_SAMPLES: z.coerce.number().int().positive().default(200),
   WEAK_AI_KNN_TIMEOUT_MS: z.coerce.number().int().positive().default(2000),
+  TEMPLATE_MATCHING_ENABLED: envBool(false),
+  GOLDEN_SET_PATH: z.string().default('data/golden_set.jsonl'),
   CLOCK_SKEW_WARN_MS: z.coerce.number().int().positive().default(2000),
   ONNX_MODEL_PATH: z.string().default('./infra/bin/onnx'),
   FUSE_LEDGER_THRESHOLD: z.coerce.number().min(0).max(1).default(0.3),
@@ -64,6 +107,8 @@ const EnvSchema = z.object({
 
   STARK_IMAGE_MAX_EDGE_PX: z.coerce.number().int().positive().default(1920),
   STARK_IMAGE_RETRY_EDGE_PX: z.coerce.number().int().positive().default(2560),
+  PDF_TEXT_MIN_CHARS_PER_PAGE: z.coerce.number().int().min(1).default(50),
+  PDF_MAX_PAGES: z.coerce.number().int().positive().default(20),
 
   MODEL_AUDITOR: z.string().default('deepseek-r1:8b'),
   DATABASE_URL_READONLY: z.string().url().optional(),
@@ -80,7 +125,7 @@ const EnvSchema = z.object({
   STACY_BURST_WINDOW_MS: z.coerce.number().int().positive().default(10_000),
   STACY_MAX_INFLIGHT_PER_CONTACT: z.coerce.number().int().positive().default(1),
 
-  WHISPER_BIN_PATH: z.string().default('./infra/bin/whisper/main.exe'),
+  WHISPER_BIN_PATH: z.string().default('./infra/bin/whisper/whisper.exe'),
   WHISPER_MODEL_PATH: z.string().default('./infra/bin/whisper/ggml-small.bin'),
   FFMPEG_BIN_PATH: z.string().default('ffmpeg'),
   WHISPER_MIN_CONFIDENCE: z.coerce.number().min(0).max(1).default(0.6),

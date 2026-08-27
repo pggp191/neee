@@ -700,6 +700,13 @@ start();
 
 File 04 establishes the backend core, transactional outbox producer/worker, Gwen's orchestration engine, the Ollama GPU priority queue, manual Tally export, and the fine-tuning dataset logger.
 
-  
+### W16 — Password login (`CLAUDE.md` wins if this draft disagrees)
+
+Implemented in `packages/backend/src/server.ts`, not in the scaffold dump above:
+
+- `POST /api/auth/login` — `LoginRequestSchema` / `LoginResponseSchema` in `packages/shared/src/schemas/auth.ts`. Looks up `users` by lowercased email, `argon2.verify` (argon2id hashes from `seed_admin.ts`). Issues `signSessionJwt` (no `targetInvoiceId`). This route has **no** `requireRole` — it is the authenticator.
+- `POST /api/auth/link-telegram` — `requireRole('admin', 'clerk')`. Binds numeric `users.telegram_user_id`. Unique violation → 409. Never use `TELEGRAM_ADMIN_CHAT_ID` (a chat id) here.
+- Magic-link Edit in PWA stays 15 minutes with `targetInvoiceId`. `JWT_EXPIRY` is the password-session TTL only.
+- Forbidden: PIN login, bcrypt, a shared cookie, a session JWT that carries `targetInvoiceId`.
 
 Whenever you are ready, say **"continue"** to proceed to **File 05: Agent Subsystems (Stark OCR, Ben ERP/Tally, Stacy WhatsApp, Ferb Language)**.

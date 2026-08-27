@@ -18,6 +18,10 @@ export const ReconciliationFindingSchema = z.object({
   confidence: z.number().min(0).max(1),
 });
 
+export const ReconciliationRequestSchema = z.object({
+  invoiceIds: z.array(z.string().uuid()).max(50).optional(),
+});
+
 export const ReconciliationRowSchema = z.object({
   invoiceId: z.string().uuid(),
   vendorName: z.string(),
@@ -34,6 +38,7 @@ export const ReconciliationReportSchema = z.object({
   generatedAt: z.coerce.date(),
 });
 
+export type ReconciliationRequest = z.infer<typeof ReconciliationRequestSchema>;
 export type ReconciliationFindingKind = z.infer<typeof ReconciliationFindingKindSchema>;
 export type ReconciliationFinding = z.infer<typeof ReconciliationFindingSchema>;
 export type ReconciliationRow = z.infer<typeof ReconciliationRowSchema>;
