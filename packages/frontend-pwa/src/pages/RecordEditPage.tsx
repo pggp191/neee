@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Alert,
+  App as AntdApp,
   Button,
   Card,
   Col,
@@ -13,10 +14,10 @@ import {
   Space,
   Tag,
   Typography,
-  message,
 } from 'antd';
 import { CheckOutlined, CloseOutlined, ReloadOutlined } from '@ant-design/icons';
 import { ApprovalCard } from '../components/ApprovalCard.js';
+import { BoundingBoxOverlay } from '../components/BoundingBoxOverlay.js';
 import { TaxBreakdownBadge } from '../components/TaxBreakdownBadge.js';
 import {
   API_BASE,
@@ -28,11 +29,32 @@ import {
   setSessionToken,
   type LedgerInvoice,
 } from '../api.js';
+import { parseStarkOverlayBoxes, type OverlayBox, type OverlayField } from '../utils/ocr_boxes.js';
 
 const { Text } = Typography;
 
 function lowConfidence(score: number | undefined): boolean {
   return typeof score === 'number' && score < 0.8;
+}
+
+function enrichOverlayBoxes(
+  boxes: OverlayBox[],
+  extracted: LedgerInvoice['extractedData'],
+): OverlayBox[] {
+  if (!extracted) return boxes;
+  return boxes.map((box) => {
+    const field = extracted[box.field];
+    return {
+      ...box,
+      value: box.value ?? (field?.value != null ? String(field.value) : undefined),
+      confidence: box.confidence ?? field?.confidence,
+    };
+  });
+}
+
+function fieldWrap(active: boolean): CSSProperties | undefined {
+  if (!active) return undefined;
+  return { outline: '2px solid #1677ff', outlineOffset: 2, borderRadius: 6 };
 }
 
 function applyInvoiceToForm(
@@ -51,6 +73,7 @@ function applyInvoiceToForm(
 }
 
 export function RecordEditPage() {
+  const { message } = AntdApp.useApp();
   const { id } = useParams<{ id: string }>();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -63,6 +86,15 @@ export function RecordEditPage() {
   const [saving, setSaving] = useState(false);
   const [rejecting, setRejecting] = useState(false);
   const [form] = Form.useForm();
+  const [activeField, setActiveField] = useState<OverlayField | null>(null);
+
+  const focusField = (field: OverlayField) => {
+    setActiveField(field);
+    form.scrollToField(field);
+    window.setTimeout(() => {
+      document.getElementById(`gwen-field-${field}`)?.focus();
+    }, 50);
+  };
 
   useEffect(() => {
     if (tokenFromUrl) setSessionToken(tokenFromUrl);
@@ -202,6 +234,7 @@ export function RecordEditPage() {
   }
 
   const extracted = invoice.extractedData;
+  const overlayBoxes = enrichOverlayBoxes(parseStarkOverlayBoxes(invoice.rawExtracted), extracted);
   const canApprove = sessionRole() === 'admin' && invoice.status === 'pending';
   const rasterPreview = /\.(jpe?g|png|webp|gif)$/i.test(invoice.imagePath);
   const documentType = extracted?.documentType?.value ?? invoice.documentType ?? 'UNKNOWN';
@@ -212,10 +245,12 @@ export function RecordEditPage() {
         <Col xs={24} md={12}>
           <Card title="Original document">
             {rasterPreview ? (
-              <img
+              <BoundingBoxOverlay
                 src={mediaUrl(invoice.imagePath)}
                 alt="Original upload"
-                style={{ width: '100%', maxHeight: 450, objectFit: 'contain' }}
+                boxes={overlayBoxes}
+                activeField={activeField}
+                onSelectField={focusField}
               />
             ) : (
               <Alert
@@ -285,6 +320,7 @@ export function RecordEditPage() {
               }
             >
               <Form form={form} layout="vertical" onFinish={(values) => void handleSaveAndApprove(values)}>
+                <div style={fieldWrap(activeField === 'vendorName')}>
                 <Form.Item
                   label={
                     <Space>
@@ -297,24 +333,47 @@ export function RecordEditPage() {
                   name="vendorName"
                   rules={[{ required: true, message: 'Vendor is required' }]}
                 >
-                  <Input />
+                  <Input id="gwen-field-vendorName" onFocus={() => setActiveField('vendorName')} />
                 </Form.Item>
+                </div>
 
-                <Form.Item label="Invoice number" name="invoiceNumber">
-                  <Input />
-                </Form.Item>
-
+                <div style={fieldWrap(activeField === 'invoiceNumber')}>
                 <Form.Item
-                  label="Date (YYYY-MM-DD)"
+                  label={
+                    <Space>
+                      Invoice number
+                      {lowConfidence(extracted?.invoiceNumber?.confidence) ? (
+                        <Tag color="orange">low confidence</Tag>
+                      ) : null}
+                    </Space>
+                  }
+                  name="invoiceNumber"
+                >
+                  <Input id="gwen-field-invoiceNumber" onFocus={() => setActiveField('invoiceNumber')} />
+                </Form.Item>
+                </div>
+
+                <div style={fieldWrap(activeField === 'invoiceDate')}>
+                <Form.Item
+                  label={
+                    <Space>
+                      Date (YYYY-MM-DD)
+                      {lowConfidence(extracted?.invoiceDate.confidence) ? (
+                        <Tag color="orange">low confidence</Tag>
+                      ) : null}
+                    </Space>
+                  }
                   name="invoiceDate"
                   rules={[
                     { required: true, message: 'Date is required' },
                     { pattern: /^\d{4}-\d{2}-\d{2}$/, message: 'Use YYYY-MM-DD' },
                   ]}
                 >
-                  <Input />
+                  <Input id="gwen-field-invoiceDate" onFocus={() => setActiveField('invoiceDate')} />
                 </Form.Item>
+                </div>
 
+                <div style={fieldWrap(activeField === 'totalAmount')}>
                 <Form.Item
                   label={
                     <Space>
@@ -327,8 +386,15 @@ export function RecordEditPage() {
                   name="totalAmount"
                   rules={[{ required: true, message: 'Amount is required' }]}
                 >
-                  <InputNumber style={{ width: '100%' }} precision={2} addonBefore="₹" />
+                  <InputNumber
+                    id="gwen-field-totalAmount"
+                    style={{ width: '100%' }}
+                    precision={2}
+                    addonBefore="₹"
+                    onFocus={() => setActiveField('totalAmount')}
+                  />
                 </Form.Item>
+                </div>
 
                 <Form.Item
                   extra="15-character GSTIN. First two digits are the state code Ben uses for CGST+SGST vs IGST."

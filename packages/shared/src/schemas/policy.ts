@@ -93,3 +93,89 @@ const FINANCIAL_INTENT_RE =
 export function isFinancialIntentText(text: string): boolean {
   return FINANCIAL_INTENT_RE.test(text);
 }
+
+/** HTTP upsert body. Actor is the JWT sub. Never a client-supplied admin id. */
+export const ContactPolicyUpsertSchema = z.object({
+  phoneNumber: z.string().regex(/^\+[1-9]\d{1,14}$/, 'Must be E.164 (e.g. +9198…)'),
+  contactName: z.string().trim().min(1).max(200),
+  policyType: PolicyTypeSchema,
+  notes: z.string().max(2000).optional(),
+  allowedTopics: z.array(z.string().trim().min(1).max(80)).max(20).default([]),
+});
+
+export const ContactPolicyListQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
+});
+
+export const ContactPolicyRecordSchema = z.object({
+  id: z.string().uuid(),
+  phoneNumber: z.string().min(1),
+  contactName: z.string().min(1),
+  policyType: PolicyTypeSchema,
+  notes: z.string().nullable(),
+  allowedTopics: z.array(z.string()),
+  createdAt: z.coerce.date(),
+  updatedAt: z.coerce.date(),
+});
+
+export const ContactPolicyListResponseSchema = z.object({
+  items: z.array(ContactPolicyRecordSchema),
+  limit: z.number().int().min(1).max(100),
+  offset: z.number().int().nonnegative(),
+  hasMore: z.boolean(),
+});
+
+export const ContactPolicyDeleteParamsSchema = z.object({
+  id: z.string().uuid(),
+});
+
+export const ContactPolicyDeleteResultSchema = z.object({
+  ok: z.literal(true),
+  deletedId: z.string().uuid(),
+});
+
+export const ContactPolicyWriteResultSchema = z.object({
+  policy: ContactPolicyRecordSchema,
+  created: z.boolean(),
+});
+
+export type ContactPolicyUpsert = z.infer<typeof ContactPolicyUpsertSchema>;
+export type ContactPolicyListQuery = z.infer<typeof ContactPolicyListQuerySchema>;
+export type ContactPolicyRecord = z.infer<typeof ContactPolicyRecordSchema>;
+export type ContactPolicyListResponse = z.infer<typeof ContactPolicyListResponseSchema>;
+export type ContactPolicyWriteResult = z.infer<typeof ContactPolicyWriteResultSchema>;
+export type ContactPolicyDeleteResult = z.infer<typeof ContactPolicyDeleteResultSchema>;
+
+export type ContactPolicyWriteDecision =
+  | { ok: true; topics: string[] }
+  | { ok: false; error: string };
+
+/**
+ * Admin writes the allowlist. Trust-score promotion is a different path (Telegram tap).
+ * Financial topics never become AUTO_REPLY-eligible, including when the admin types them.
+ */
+export function decideContactPolicyWrite(input: {
+  policyType: PolicyType;
+  allowedTopics: string[];
+}): ContactPolicyWriteDecision {
+  const topics = [
+    ...new Set(input.allowedTopics.map((topic) => topic.trim().toLowerCase()).filter(Boolean)),
+  ];
+  for (const topic of topics) {
+    if (isFinancialIntentText(topic)) {
+      return {
+        ok: false,
+        error:
+          'Financial topics are never AUTO_REPLY-eligible. Leave balances off allowed_topics; Stacy HITLs them at any policy.',
+      };
+    }
+  }
+  if (input.policyType === 'AUTO_REPLY' && topics.length === 0) {
+    return {
+      ok: false,
+      error: 'AUTO_REPLY requires at least one non-financial allowed topic',
+    };
+  }
+  return { ok: true, topics };
+}

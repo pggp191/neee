@@ -68,9 +68,12 @@ if (Math.abs(computed.grandTotal - extracted.totalAmount.value) > 0.50) {
   come from the invoice row, never from the brief. `POST /api/vault` is W7 (Ben parameterized
   reads; clerks only `INVOICE_STATUS` of own rows). `POST /api/research` is W9 (Tom wrap).
   `POST /api/query` is W11 (Grey then Ben readonly, admin). `POST /api/chat` is W5
-  (admin|clerk; Grey/Jarvis hops admin-only). `POST /api/reconcile` is File 10
+  (admin|clerk; Grey/Jarvis hops admin-only; compound cap 3 hops). `GET /api/observability/traces`,
+  `GET /api/observability/traces/:traceId`, and `GET /api/observability/stats` are admin. `POST /api/reconcile` is File 10
   Jarvis (admin, read-only) and is not the W1 ₹0.50 HITL gate. `POST /api/invoices/:id/reject`
-  is admin + invoice scope; pending + `updated_at` lock; no Tally.
+  is admin + invoice scope; pending + `updated_at` lock; no Tally. `GET`/`POST /api/policies`
+  and `POST /api/policies/:id/delete` are admin W3 allowlist (not WhatsApp send, not W13).
+  PWA `/chat` is W5; PWA `/policies` is that allowlist. Menu hiding is not RBAC.
 
 ## Cascading weak AI (File 12) routes; it never answers
 Tier 0 regex → Tier 1 MiniLM ONNX (CPU) → pgvector k-NN → Tier 2 Ollama.

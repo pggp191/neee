@@ -44,7 +44,7 @@ Grey does not author migrations, Python, or shell. Spreadsheets are W1 ingest, n
 
 ## Ben vault — W7 (`vault/w7.ts`)
 
-PWA surface: `GroundingPage` (`/grounding`). HTTP: `POST /api/vault`.
+PWA surface: `GroundingPage` (`/grounding`). HTTP: `POST /api/vault`. Admin Ledgers tab: `GET /api/ledgers`.
 
 - Parameterized Drizzle. Exact ledger / vendor name. **Never** fuse.js a phone onto a ledger
   and treat that as authorisation to disclose a balance.

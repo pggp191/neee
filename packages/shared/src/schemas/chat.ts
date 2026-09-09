@@ -24,7 +24,16 @@ export const ChatRequestSchema = z.object({
   stateCode: GstStateCodeSchema.optional(),
 });
 
-export const ChatIntentSchema = z.enum(['tom', 'grey', 'jarvis', 'ben']);
+export const ChatIntentSchema = z.enum(['tom', 'grey', 'jarvis', 'ben', 'ferb', 'compound']);
+
+export const ChatProgressEventSchema = z.object({
+  hopIndex: z.number().int().min(0).max(MAX_DELEGATION_HOPS),
+  agent: SpecialistAgentSchema,
+  action: z.string().min(1),
+  status: z.enum(['started', 'pass2_ok', 'pass2_failed', 'hop_limit']),
+  at: z.coerce.date(),
+  detail: z.string().max(500).optional(),
+});
 
 export const ChatResponseSchema = z.object({
   turnId: z.string().uuid(),
@@ -35,6 +44,7 @@ export const ChatResponseSchema = z.object({
   hopLimitReached: z.boolean(),
   escalated: z.boolean(),
   answer: z.string().min(1),
+  progress: z.array(ChatProgressEventSchema).max(12).default([]),
   research: WebResearchResultSchema.optional(),
   generatedQuery: GeneratedQueryResultSchema.optional(),
   reconcile: ReconciliationReportSchema.optional(),
@@ -45,4 +55,5 @@ export type ChatMessageRole = z.infer<typeof ChatMessageRoleSchema>;
 export type ChatMessage = z.infer<typeof ChatMessageSchema>;
 export type ChatRequest = z.infer<typeof ChatRequestSchema>;
 export type ChatIntent = z.infer<typeof ChatIntentSchema>;
+export type ChatProgressEvent = z.infer<typeof ChatProgressEventSchema>;
 export type ChatResponse = z.infer<typeof ChatResponseSchema>;

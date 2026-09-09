@@ -11,6 +11,7 @@ import {
   extractInvoiceNumber,
   extractVendorName,
   field,
+  findHeaderRow,
   labeledAmount,
   lineItemsFromGrid,
   pickObservedTotal,
@@ -105,7 +106,7 @@ async function pageTextLayer(page: PdfJsPage): Promise<{ text: string; textItems
 }
 
 /** Cluster pdf.js glyphs into left-to-right row groups using Y coordinates. */
-export function groupItemsIntoTableRows(items: PdfTextItem[]): string[][] {
+function clusterItemsByRow(items: PdfTextItem[]): PdfTextItem[][] {
   const usable = items.filter((item) => item.str.trim().length > 0);
   if (usable.length === 0) return [];
   const sorted = [...usable].sort((a, b) => b.y - a.y || a.x - b.x);
@@ -119,12 +120,74 @@ export function groupItemsIntoTableRows(items: PdfTextItem[]): string[][] {
       clusters.push([item]);
     }
   }
-  return clusters.map((cluster) =>
-    cluster
-      .sort((a, b) => a.x - b.x)
-      .map((item) => item.str.trim())
-      .filter((cell) => cell.length > 0),
+  return clusters.map((cluster) => [...cluster].sort((a, b) => a.x - b.x));
+}
+
+function cellCenter(item: PdfTextItem): number {
+  return item.x + item.width / 2;
+}
+
+function nearestSlot(x: number, slots: number[]): number {
+  let best = 0;
+  let bestDist = Math.abs(x - (slots[0] ?? 0));
+  for (let i = 1; i < slots.length; i += 1) {
+    const dist = Math.abs(x - slots[i]);
+    if (dist < bestDist) {
+      best = i;
+      bestDist = dist;
+    }
+  }
+  return best;
+}
+
+function stringifyCluster(cluster: PdfTextItem[]): string[] {
+  return cluster.map((item) => item.str.trim()).filter((cell) => cell.length > 0);
+}
+
+function snapClusterToSlots(cluster: PdfTextItem[], header: PdfTextItem[]): string[] {
+  const packed = header.map(() => '');
+  for (const item of cluster) {
+    const idx = bestHeaderSlot(item, header);
+    const text = item.str.trim();
+    packed[idx] = packed[idx] ? `${packed[idx]} ${text}` : text;
+  }
+  return packed;
+}
+
+function bestHeaderSlot(item: PdfTextItem, header: PdfTextItem[]): number {
+  const left = item.x;
+  const right = item.x + Math.max(item.width, 1);
+  let best = 0;
+  let bestOverlap = 0;
+  header.forEach((col, idx) => {
+    const overlap = Math.max(0, Math.min(right, col.x + Math.max(col.width, 1)) - Math.max(left, col.x));
+    if (overlap > bestOverlap) {
+      bestOverlap = overlap;
+      best = idx;
+    }
+  });
+  if (bestOverlap > 0) return best;
+  return nearestSlot(
+    cellCenter(item),
+    header.map(cellCenter),
   );
+}
+
+/**
+ * Tally prints GST % / Qty / Rate in a fixed X grid. Packing each Y-row as a
+ * ragged string array shifts columns when a cell is missing (freight has no qty).
+ * Snap to the invoice header's X centers so "5 %" stays under GST.
+ */
+export function groupItemsIntoTableRows(items: PdfTextItem[]): string[][] {
+  const clusters = clusterItemsByRow(items);
+  if (clusters.length === 0) return [];
+  const headerIdx = clusters.findIndex((cluster) => findHeaderRow([stringifyCluster(cluster)]) !== null);
+  if (headerIdx < 0) return clusters.map(stringifyCluster);
+
+  const headerCells = clusters[headerIdx] ?? [];
+  const prefix = clusters.slice(0, headerIdx).map(stringifyCluster);
+  const body = clusters.slice(headerIdx).map((cluster) => snapClusterToSlots(cluster, headerCells));
+  return [...prefix, ...body];
 }
 
 type PdfRaster = {

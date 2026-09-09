@@ -26,7 +26,7 @@ export function inspectTelegramDispatchConfig(
   token: string,
   chatId: string,
 ): { ok: true } | { ok: false; reason: string } {
-  const trimmedToken = token.trim();
+  const trimmedToken = token.trim().replace(/^["']|["']$/g, '');
   const trimmedChat = chatId.trim();
   if (
     /^your_/i.test(trimmedToken) ||
@@ -59,16 +59,78 @@ export function inspectTelegramDispatchConfig(
   return { ok: true };
 }
 
-function telegramBotToken(): string {
+export function inspectTelegramWebhookUrl(
+  url: string,
+): { ok: true } | { ok: false; reason: string } {
+  const trimmed = url.trim();
+  if (!/^https:\/\//i.test(trimmed)) {
+    return { ok: false, reason: 'TELEGRAM_WEBHOOK_URL must be https' };
+  }
+  if (/your-tunnel-domain/i.test(trimmed) || /example\.com/i.test(trimmed)) {
+    return {
+      ok: false,
+      reason: 'TELEGRAM_WEBHOOK_URL is still the Cloudflare tunnel placeholder',
+    };
+  }
+  try {
+    const parsed = new URL(trimmed);
+    const path = parsed.pathname.replace(/\/$/, '') || '/';
+    if (path !== '/webhooks/telegram') {
+      return { ok: false, reason: 'TELEGRAM_WEBHOOK_URL path must be /webhooks/telegram' };
+    }
+  } catch {
+    return { ok: false, reason: 'TELEGRAM_WEBHOOK_URL is not a valid URL' };
+  }
+  return { ok: true };
+}
+
+export function telegramBotToken(): string {
   return env.TELEGRAM_BOT_TOKEN.trim().replace(/^["']|["']$/g, '');
 }
 
-function telegramAdminChatId(): string {
+export function telegramAdminChatId(): string {
   return env.TELEGRAM_ADMIN_CHAT_ID.trim();
 }
 
 export function telegramDispatchReady(): { ok: true } | { ok: false; reason: string } {
   return inspectTelegramDispatchConfig(telegramBotToken(), telegramAdminChatId());
+}
+
+export function telegramWebhookReady(): { ok: true } | { ok: false; reason: string } {
+  return inspectTelegramWebhookUrl(env.TELEGRAM_WEBHOOK_URL);
+}
+
+export async function setTelegramWebhook(): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const dispatch = telegramDispatchReady();
+  if (!dispatch.ok) return dispatch;
+  const urlReady = telegramWebhookReady();
+  if (!urlReady.ok) return urlReady;
+  if (botApiUnauthorizedCooldown()) {
+    return { ok: false, reason: 'TELEGRAM_BOT_TOKEN was rejected (HTTP 401); waiting on cooldown' };
+  }
+  const api = `https://api.telegram.org/bot${telegramBotToken()}/setWebhook`;
+  try {
+    const response = await fetch(api, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        url: env.TELEGRAM_WEBHOOK_URL.trim(),
+        secret_token: env.TELEGRAM_WEBHOOK_SECRET,
+        allowed_updates: ['message', 'callback_query'],
+      }),
+    });
+    if (response.status === 401) {
+      noteBotApiUnauthorized();
+      return { ok: false, reason: 'Telegram API 401 Unauthorized' };
+    }
+    if (!response.ok) {
+      const body = await response.text();
+      return { ok: false, reason: `Telegram API ${response.status}: ${body.slice(0, 200)}` };
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, reason: formatTelegramFetchCause(err) };
+  }
 }
 
 let botApiUnauthorizedUntilMs = 0;
@@ -79,10 +141,16 @@ function botApiUnauthorizedCooldown(): boolean {
 }
 
 function noteBotApiUnauthorized(): void {
+  const alreadyCooling = botApiUnauthorizedCooldown();
   botApiUnauthorizedUntilMs = Date.now() + BOT_API_UNAUTHORIZED_COOLDOWN_MS;
+  if (alreadyCooling) return;
   console.error(
     '[telegram] TELEGRAM_BOT_TOKEN was rejected (HTTP 401). Recopy it from BotFather /token into .env; do not paste the token in chat. Cooling down 60s.',
   );
+}
+
+export function isTelegramBotApiCoolingDown(): boolean {
+  return botApiUnauthorizedCooldown();
 }
 
 export function formatTelegramFetchCause(err: unknown): string {
@@ -133,13 +201,18 @@ export async function sendTelegramPhotoPng(png: Buffer, caption: string): Promis
     console.error(`[telegram] photo skipped: ${ready.reason}`);
     return false;
   }
-  const url = `https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendPhoto`;
+  if (botApiUnauthorizedCooldown()) return false;
+  const url = `https://api.telegram.org/bot${telegramBotToken()}/sendPhoto`;
   try {
     const form = new FormData();
-    form.append('chat_id', env.TELEGRAM_ADMIN_CHAT_ID);
+    form.append('chat_id', telegramAdminChatId());
     form.append('caption', caption);
     form.append('photo', new Blob([new Uint8Array(png)], { type: 'image/png' }), 'qr.png');
     const response = await fetch(url, { method: 'POST', body: form });
+    if (response.status === 401) {
+      noteBotApiUnauthorized();
+      return false;
+    }
     return response.ok;
   } catch {
     return false;
@@ -151,19 +224,32 @@ export async function sendTelegramMessage(body: Record<string, unknown>): Promis
   if (!ready.ok) {
     throw new Error(ready.reason);
   }
-  const url = `https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`;
+  if (botApiUnauthorizedCooldown()) {
+    throw new Error('TELEGRAM_BOT_TOKEN was rejected (HTTP 401); waiting on cooldown');
+  }
+  const rawChatId = body.chat_id ?? telegramAdminChatId();
+  const payload = {
+    ...body,
+    chat_id: typeof rawChatId === 'string' ? rawChatId.trim() : rawChatId,
+  };
+  const url = `https://api.telegram.org/bot${telegramBotToken()}/sendMessage`;
   const response = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+    body: JSON.stringify(payload),
   });
+  if (response.status === 401) {
+    noteBotApiUnauthorized();
+    throw new Error('Telegram API 401 Unauthorized');
+  }
   if (!response.ok) {
     throw new Error(`Telegram API ${response.status}: ${await response.text()}`);
   }
 }
 
 export async function editTelegramMessage(body: Record<string, unknown>): Promise<void> {
-  await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/editMessageText`, {
+  if (botApiUnauthorizedCooldown()) return;
+  await fetch(`https://api.telegram.org/bot${telegramBotToken()}/editMessageText`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -171,7 +257,8 @@ export async function editTelegramMessage(body: Record<string, unknown>): Promis
 }
 
 export async function answerCallbackQuery(callbackQueryId: string, text: string): Promise<void> {
-  await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/answerCallbackQuery`, {
+  if (botApiUnauthorizedCooldown()) return;
+  await fetch(`https://api.telegram.org/bot${telegramBotToken()}/answerCallbackQuery`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ callback_query_id: callbackQueryId, text, show_alert: true }),

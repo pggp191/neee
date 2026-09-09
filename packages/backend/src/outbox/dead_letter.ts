@@ -3,6 +3,7 @@ import { db } from '../db/client.js';
 import { auditLogs, outboxEvents } from '../db/schema.js';
 import {
   buildOutboxDeadLetterText,
+  isTelegramBotApiCoolingDown,
   sendDirectTelegramAlert,
   telegramDispatchReady,
 } from '../telegram/bot_api.js';
@@ -74,6 +75,7 @@ export async function failPermanently(
 export async function retryUnalertedDeadLetters(): Promise<void> {
   const ready = telegramDispatchReady();
   if (!ready.ok) return;
+  if (isTelegramBotApiCoolingDown()) return;
 
   const backlog = await db
     .select({

@@ -2,7 +2,7 @@
 
 > **MASTER SYSTEM DOCUMENTATION.** All development, sub-agent behaviors, schema contracts, and runtime boundaries must strictly conform to this file.
 >
-> **Last updated:** 2026-08-27 (W7 `POST /api/vault`, PWA `/grounding`, PWA Reject; Stacy Redis burst; 9-agent roster, File 14 domain competencies, MIME-routed intake, Cursor skill adapters)
+> **Last updated:** 2026-08-27 (W3 admin policies HTTP + PWA `/policies`; W5 PWA `/chat`; Grounding Ledgers tab; W7 `POST /api/vault`, PWA `/grounding`, PWA Reject; Stacy Redis burst; 9-agent roster, File 14 domain competencies, MIME-routed intake, Cursor skill adapters)
 >
 > AI agents: `CLAUDE.md` is the operating law (anti-hallucination, forbidden shortcuts). This file is the architecture. They must not contradict. If they ever do, stop and ask — do not invent a third design.
 
@@ -116,6 +116,9 @@ gwen-core/
 │   │   │   │   ├── phin_writer.ts   # Composition, structure & style linter
 │   │   │   │   ├── ferb_lang.ts     # Hindi & Hinglish linguistic engine
 │   │   │   │   └── voice_whisper.ts # whisper.cpp via child_process (no Python)
+│   │   │   ├── observability/
+│   │   │   │   ├── tracer.ts        # In-memory ring (1000) + audit_logs hop traces + stats
+│   │   │   │   └── routes.ts        # GET traces, traces/:traceId, stats (admin)
 │   │   │   ├── sql_guard/
 │   │   │   │   ├── parser.ts        # Rejects anything but one SELECT
 │   │   │   │   └── allowlist.ts     # Readable tables & columns
@@ -156,6 +159,8 @@ gwen-core/
 │   │   │   │   └── jarvis_turn.ts   # POST /api/reconcile (not W1)
 │   │   │   ├── vault/
 │   │   │   │   └── w7.ts            # POST /api/vault (Ben; exact name, no fuse.js)
+│   │   │   ├── policies/
+│   │   │   │   └── w3.ts            # GET/POST /api/policies; POST /api/policies/:id/delete
 │   │   │   ├── invoices/
 │   │   │   │   ├── list.ts          # GET /api/invoices limit/cursor pagination
 │   │   │   │   └── reject_gate.ts   # POST /api/invoices/:id/reject (pending lock)
@@ -183,7 +188,9 @@ gwen-core/
 │       │   ├── pages/
 │       │   │   ├── RecordEditPage.tsx    # Split-screen editor (image vs form); admin Reject
 │       │   │   ├── CompositionPage.tsx   # Phin & Ferb text editor
-│       │   │   ├── GroundingPage.tsx     # /grounding — W7/W9/W11/Jarvis
+│       │   │   ├── GroundingPage.tsx     # /grounding — W7/W9/W11/Jarvis + admin Ledgers tab
+│       │   │   ├── ChatPage.tsx          # /chat — W5 supervisor (not WhatsApp / Tally)
+│       │   │   ├── PoliciesPage.tsx      # /policies — admin contact_policies CRUD
 │       │   │   ├── TrainingReviewPage.tsx # W15 admin verify queue (no self-verify)
 │       │   │   ├── IngestPage.tsx        # /scan — CameraScanner + live W1 trace
 │       │   │   └── GatedAnalysisPage.tsx # /gates — W8/W14/W15 counters (admin, display only)
@@ -468,7 +475,7 @@ export const voucherSequences = pgTable('voucher_sequences', { /* File 13 sectio
 
 **GST classification.** Two decisions, never collapsed. **Type** is resolved by `determineTaxType()` in `@gwen/shared` by comparing the first two digits of `vendorGstin` and `buyerGstin`. Same → `INTRA_STATE` (CGST + SGST at half the **line** rate each). Different → `INTER_STATE` (IGST at the full line rate). If either GSTIN is missing the result is `UNKNOWN`, which **must** route to HITL — never silently assume intra-state or inter-state. **Rate** comes from the line item (HSN / printed slab: 0 / 5 / 12 / 18 / 28 / …), recomputed by Ben. Never `const GST = 0.18`. No model participates in either decision. Full competency map: `File 14.md`.
 
-**RBAC.** `clerk` may upload and edit their **own** `pending` scans. `admin` may approve, reject, export, and manage policies and ledgers. Enforced by `requireRole()` / `requireInvoiceScope()` in `packages/backend/src/middleware/rbac.ts`. `/api/invoices/export-tally`, `/api/invoices/:id/reject`, `/api/gates`, `/api/training/*`, `/api/query`, `/api/reconcile`, and `GET /api/ledgers` are admin-only. `POST /api/vault` is clerk+admin (clerks: `INVOICE_STATUS` of own rows only). `POST /api/chat` is clerk+admin (Grey/Jarvis hops admin-only). `GET /api/invoices` paginates (`limit` default 20, max 100). `GET /api/ingest/jobs/:jobId` is clerk+admin; clerks are scoped to `createdByUserId`.
+**RBAC.** `clerk` may upload and edit their **own** `pending` scans. `admin` may approve, reject, export, and manage policies and ledgers. Enforced by `requireRole()` / `requireInvoiceScope()` in `packages/backend/src/middleware/rbac.ts`. `/api/invoices/export-tally`, `/api/invoices/:id/reject`, `/api/gates`, `/api/training/*`, `/api/query`, `/api/reconcile`, `GET`/`POST /api/policies`, `POST /api/policies/:id/delete`, `GET /api/ledgers`, `GET /api/observability/traces`, `GET /api/observability/traces/:traceId`, and `GET /api/observability/stats` are admin-only. `POST /api/vault` is clerk+admin (clerks: `INVOICE_STATUS` of own rows only). `POST /api/chat` is clerk+admin (Grey/Jarvis hops admin-only; compound turns capped at 3 hops with `progress[]`). `GET /api/invoices` paginates (`limit` default 20, max 100). `GET /api/ingest/jobs/:jobId` is clerk+admin; clerks are scoped to `createdByUserId`. PWA `/policies` and `/chat` are surfaces; menu hiding is not authorization.
 
 **Invoice status machine:**
 

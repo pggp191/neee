@@ -92,6 +92,8 @@ export const LineItemSchema = z.object({
   hsnCode: FieldWithConfidenceSchema(z.string()).optional(),
   quantity: FieldWithConfidenceSchema(ocrNumber(z.number().positive())),
   unitPrice: FieldWithConfidenceSchema(ocrNumber(z.number().nonnegative())),
+  // Printed Disc. %. Absent means no discount. TypeScript applies it; the model does not.
+  discountPercent: FieldWithConfidenceSchema(ocrNumber(z.number().min(0).max(100))).optional(),
   // Nullable, NOT optional. null = not found (HITL). 0 = read as zero.
   taxRate: FieldWithConfidenceSchema(ocrNullableNumber),
   totalAmount: FieldWithConfidenceSchema(ocrNumber(z.number().nonnegative())),

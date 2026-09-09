@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import tls from 'node:tls';
 
 const repoRootEnv = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../.env');
-dotenv.config({ path: repoRootEnv });
+dotenv.config({ path: repoRootEnv, override: true });
 dotenv.config();
 
 /**
@@ -36,6 +36,12 @@ function trustOsCertificateStore(): void {
 
 trustOsCertificateStore();
 
+/** Strip dotenv wrapping quotes and Windows CR so Bot API URLs do not 404. */
+function stripEnvString(value: unknown): unknown {
+  if (typeof value !== 'string') return value;
+  return value.trim().replace(/^["']|["']$/g, '');
+}
+
 const envBool = (defaultValue: boolean) =>
   z.preprocess((value) => {
     if (value === undefined || value === '') return defaultValue;
@@ -60,7 +66,7 @@ const EnvSchema = z.object({
   JWT_EXPIRY: z.string().default('8h'),
   CORS_ORIGIN: z.string().default('http://localhost:4173,http://localhost:5173,http://127.0.0.1:4173,http://127.0.0.1:5173'),
   /** Single origin stamped into Telegram "Edit in PWA" links. CORS_ORIGIN is the allowlist. */
-  PWA_ORIGIN: z.string().url().default('http://127.0.0.1:5173'),
+  PWA_ORIGIN: z.preprocess(stripEnvString, z.string().url().default('http://127.0.0.1:5173')),
 
   OLLAMA_BASE_URL: z.string().url().default('http://127.0.0.1:11434'),
   MODEL_TIER: z.enum(['bootstrap', 'mixed', 'distilled']).default('bootstrap'),
@@ -72,9 +78,10 @@ const EnvSchema = z.object({
   MODEL_VISION_SLM: z.string().default('gwen-stark:v2'),
   MODEL_LANG_SLM: z.string().default('gwen-ferb:v2'),
 
-  TELEGRAM_BOT_TOKEN: z.string().min(1),
-  TELEGRAM_ADMIN_CHAT_ID: z.string().min(1),
-  TELEGRAM_WEBHOOK_SECRET: z.string().min(1),
+  TELEGRAM_BOT_TOKEN: z.preprocess(stripEnvString, z.string().min(1)),
+  TELEGRAM_ADMIN_CHAT_ID: z.preprocess(stripEnvString, z.string().min(1)),
+  TELEGRAM_WEBHOOK_SECRET: z.preprocess(stripEnvString, z.string().min(1)),
+  TELEGRAM_WEBHOOK_URL: z.preprocess(stripEnvString, z.string().url()),
 
   // First admin (W15 / Telegram actor). Placeholders are refused by seed_admin.ts.
   SEED_ADMIN_EMAIL: z.string().email().default('admin@example.com'),

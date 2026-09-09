@@ -27,17 +27,86 @@ export function parseIndianAmount(raw: string): number | null {
   return n;
 }
 
+const MONTH_INDEX: Record<string, number> = {
+  jan: 1,
+  january: 1,
+  feb: 2,
+  february: 2,
+  mar: 3,
+  march: 3,
+  apr: 4,
+  april: 4,
+  may: 5,
+  jun: 6,
+  june: 6,
+  jul: 7,
+  july: 7,
+  aug: 8,
+  august: 8,
+  sep: 9,
+  sept: 9,
+  september: 9,
+  oct: 10,
+  october: 10,
+  nov: 11,
+  november: 11,
+  dec: 12,
+  december: 12,
+};
+
+/** Tally PDFs often split `27 - Aug - 26` across glyphs. */
+function collapseDateNoise(raw: string): string {
+  return raw
+    .replace(/\u00a0/g, ' ')
+    .replace(/\s*([./-])\s*/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[.,;]+$/g, '');
+}
+
+function expandYear(year: number, tokenLength: number): number {
+  if (tokenLength === 4) return year;
+  if (tokenLength === 2) return year >= 70 ? 1900 + year : 2000 + year;
+  return year;
+}
+
+function monthIndex(token: string): number | null {
+  const key = token.toLowerCase().replace(/\./g, '');
+  return MONTH_INDEX[key] ?? null;
+}
+
 export function toIsoDate(raw: string): string | null {
-  const s = raw.trim();
+  const s = collapseDateNoise(raw);
   const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
   if (iso) return validYmd(Number(iso[1]), Number(iso[2]), Number(iso[3]));
-  const dmy = /^(\d{1,2})[./-](\d{1,2})[./-](\d{2}|\d{4})$/.exec(s);
-  if (!dmy) return null;
-  const day = Number(dmy[1]);
-  const month = Number(dmy[2]);
-  let year = Number(dmy[3]);
-  if (year < 100) year = year >= 70 ? 1900 + year : 2000 + year;
-  return validYmd(year, month, day);
+
+  const dmy = /^(\d{1,2})[./-](\d{1,2})[./-](\d{4}|\d{2})$/.exec(s);
+  if (dmy) {
+    const yearToken = dmy[3];
+    return validYmd(expandYear(Number(yearToken), yearToken.length), Number(dmy[2]), Number(dmy[1]));
+  }
+
+  const dayMonthYear =
+    /^(\d{1,2})(?:st|nd|rd|th)?[\s./-]+([A-Za-z]{3,9}\.?)[\s./-]+(\d{4}|\d{2})$/.exec(s);
+  if (dayMonthYear) {
+    const month = monthIndex(dayMonthYear[2]);
+    if (month !== null) {
+      const yearToken = dayMonthYear[3];
+      return validYmd(expandYear(Number(yearToken), yearToken.length), month, Number(dayMonthYear[1]));
+    }
+  }
+
+  const monthDayYear =
+    /^([A-Za-z]{3,9}\.?)[\s./-]+(\d{1,2})(?:st|nd|rd|th)?,?[\s./-]+(\d{4}|\d{2})$/.exec(s);
+  if (monthDayYear) {
+    const month = monthIndex(monthDayYear[1]);
+    if (month !== null) {
+      const yearToken = monthDayYear[3];
+      return validYmd(expandYear(Number(yearToken), yearToken.length), month, Number(monthDayYear[2]));
+    }
+  }
+
+  return null;
 }
 
 function validYmd(year: number, month: number, day: number): string | null {
@@ -82,6 +151,8 @@ const PRIMARY_TOTAL_LABELS = [
   /grand\s*total[^0-9₹Rs]*((?:₹|Rs\.?\s*)?[\d,]+(?:\.\d{1,2})?)/i,
   /invoice\s*total[^0-9₹Rs]*((?:₹|Rs\.?\s*)?[\d,]+(?:\.\d{1,2})?)/i,
   /amount\s*payable[^0-9₹Rs]*((?:₹|Rs\.?\s*)?[\d,]+(?:\.\d{1,2})?)/i,
+  /total\s*inv(?:oice)?\s*amt[^0-9₹Rs]*((?:₹|Rs\.?\s*)?[\d,]+(?:\.\d{1,2})?)/i,
+  /(?:^|\n)total\b[^\n₹]*₹\s*([\d,]+(?:\.\d{1,2})?)/im,
 ];
 
 const ALTERNATE_TOTAL_LABELS = [
@@ -94,14 +165,30 @@ export function pickObservedTotal(text: string, alternate = false): number | nul
   return labeledAmount(text, labels) ?? (alternate ? labeledAmount(text, PRIMARY_TOTAL_LABELS) : null);
 }
 
+const DATE_WINDOW_CHARS = 48;
+
+function dateCandidateRegex(): RegExp {
+  return /\d{4}-\d{2}-\d{2}|\d{1,2}[./-]\d{1,2}[./-](?:\d{4}|\d{2})|\d{1,2}(?:st|nd|rd|th)?[./\s-]+[A-Za-z]{3,9}\.?[./\s-]+(?:\d{4}|\d{2})|[A-Za-z]{3,9}\.?[./\s-]+\d{1,2}(?:st|nd|rd|th)?,?[./\s-]+(?:\d{4}|\d{2})/gi;
+}
+
+function firstParsableDate(haystack: string): string | null {
+  const collapsed = collapseDateNoise(haystack);
+  for (const match of collapsed.matchAll(dateCandidateRegex())) {
+    const iso = toIsoDate(match[0]);
+    if (iso) return iso;
+  }
+  return null;
+}
+
 export function extractInvoiceDate(text: string): string | null {
-  const labeled =
-    /(?:invoice\s*date|dated|date)\s*[:\-]?\s*(\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d{4}-\d{2}-\d{2})/i.exec(
-      text,
-    );
-  if (labeled?.[1]) return toIsoDate(labeled[1]);
-  const any = /(\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d{4}-\d{2}-\d{2})/.exec(text);
-  return any?.[1] ? toIsoDate(any[1]) : null;
+  const body = text.replace(/\u00a0/g, ' ');
+  const label = /(?:invoice\s*date|\bdated\b|\bdate\b)\s*[:\-]?\s*/gi;
+  for (const match of body.matchAll(label)) {
+    const from = (match.index ?? 0) + match[0].length;
+    const iso = firstParsableDate(body.slice(from, from + DATE_WINDOW_CHARS));
+    if (iso) return iso;
+  }
+  return firstParsableDate(body);
 }
 
 export function extractInvoiceNumber(text: string): string | undefined {
@@ -155,9 +242,15 @@ export function field<T>(value: T, confidence: number): { value: T; confidence: 
 
 export type GridCell = string | number | null;
 
+const QTY_UNIT_SUFFIX =
+  /(?:\s*(?:pcs?|pieces?|nos?|kgs?|kg|gms?|g|mtrs?|mtr|ltrs?|ltr|box(?:es)?|sets?|pairs?|doz(?:en)?|rolls?|pkts?|bags?|ft|qtl|ton(?:ne)?s?|units?))\b\.?$/i;
+
 export function cellAsAmount(cell: GridCell): number | null {
   if (typeof cell === 'number' && Number.isFinite(cell) && cell > 0) return cell;
-  if (typeof cell === 'string') return parseIndianAmount(cell);
+  if (typeof cell === 'string') {
+    const withoutUnit = cell.replace(QTY_UNIT_SUFFIX, '').trim();
+    return parseIndianAmount(withoutUnit);
+  }
   return null;
 }
 
@@ -190,6 +283,7 @@ export function findHeaderRow(
       if (/^(amount|line total)$/.test(label)) cols.amount = idx;
       if (/desc|particular|^item$/.test(label)) cols.desc = idx;
       if (/hsn|sac/.test(label)) cols.hsn = idx;
+      if (/disc\.?\s*%|^discount$/.test(label)) cols.disc = idx;
       if ((/tax\s*%|gst\s*%|gst rate|^tax$|^gst$/.test(label)) && !/gstin/.test(label)) cols.tax = idx;
     });
     if (cols.qty !== undefined && cols.rate !== undefined) {
@@ -199,30 +293,48 @@ export function findHeaderRow(
   return null;
 }
 
+export function isLineItemStopRow(row: GridCell[]): boolean {
+  const first = cellLabel(row[0] ?? '');
+  const joined = row.map(cellLabel).join(' ');
+  if (/^(total|igst|cgst|sgst)$/.test(first)) return true;
+  if (/round\s*off/.test(joined)) return true;
+  if (/amount chargeable/.test(joined)) return true;
+  if (/\be-?way bill\b/.test(joined) && !/e-?way bill no/.test(joined)) return true;
+  if (/company'?s bank/.test(joined)) return true;
+  return false;
+}
+
 export function lineItemsFromGrid(rows: GridCell[][]): LineItem[] {
   const header = findHeaderRow(rows);
   if (!header) return [];
   const lineItems: LineItem[] = [];
   for (let r = header.row + 1; r < rows.length; r += 1) {
     const row = rows[r];
-    const qty = cellAsAmount(row[header.cols.qty] ?? null);
-    const unitPrice = cellAsAmount(row[header.cols.rate] ?? null);
-    if (qty === null || unitPrice === null) continue;
-    const desc = String(row[header.cols.desc ?? 0] ?? '').trim() || 'Item';
+    if (isLineItemStopRow(row)) break;
+    let qty = cellAsAmount(row[header.cols.qty] ?? null);
+    let unitPrice = cellAsAmount(row[header.cols.rate] ?? null);
     const observedLine =
       header.cols.amount !== undefined ? cellAsAmount(row[header.cols.amount] ?? null) : null;
+    const taxRate =
+      header.cols.tax !== undefined ? cellAsRate(row[header.cols.tax] ?? null) : null;
+    if ((qty === null || unitPrice === null) && observedLine !== null && taxRate !== null) {
+      qty = qty ?? 1;
+      unitPrice = unitPrice ?? observedLine;
+    }
+    if (qty === null || unitPrice === null) continue;
+    const desc = String(row[header.cols.desc ?? 0] ?? '').trim() || 'Item';
     const hsn =
       header.cols.hsn !== undefined ? String(row[header.cols.hsn] ?? '').trim() : '';
+    const discount =
+      header.cols.disc !== undefined ? cellAsRate(row[header.cols.disc] ?? null) : null;
     lineItems.push({
       description: field(desc, 0.7),
       quantity: field(qty, 0.8),
       unitPrice: field(unitPrice, 0.8),
-      taxRate: field(
-        header.cols.tax !== undefined ? cellAsRate(row[header.cols.tax] ?? null) : null,
-        header.cols.tax === undefined ? 0.4 : 0.7,
-      ),
+      taxRate: field(taxRate, header.cols.tax === undefined ? 0.4 : 0.7),
       totalAmount: field(observedLine ?? qty * unitPrice, observedLine === null ? 0.5 : 0.75),
       ...(hsn ? { hsnCode: field(hsn, 0.7) } : {}),
+      ...(discount !== null && discount > 0 ? { discountPercent: field(discount, 0.7) } : {}),
     });
   }
   return lineItems;

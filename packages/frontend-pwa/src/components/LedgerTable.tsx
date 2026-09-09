@@ -77,6 +77,14 @@ export function LedgerTable({
       },
     },
     {
+      title: 'Lane',
+      key: 'lane',
+      render: (_, record) => {
+        const lane = record.extractedData?.ingestLane;
+        return lane ? <Tag>{lane.replace('_', ' ')}</Tag> : <Tag>—</Tag>;
+      },
+    },
+    {
       title: 'Tax',
       key: 'taxType',
       render: (_, record) => (

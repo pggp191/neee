@@ -1,0 +1,58 @@
+- generic [active] [ref=e1]:
+  - generic [ref=e41]:
+    - banner [ref=e42]:
+      - generic [ref=e43]:
+        - heading "Gwen Control" [level=4] [ref=e44]
+        - generic [ref=e45]:
+          - button "bulb Light" [ref=e569] [cursor=pointer]:
+            - img "bulb" [ref=e49]
+            - generic [ref=e52]: Light
+          - button "check-circle Telegram 8844300287" [ref=e54] [cursor=pointer]:
+            - img "check-circle" [ref=e56]
+            - generic [ref=e60]: Telegram 8844300287
+          - button "logout Sign out" [ref=e62] [cursor=pointer]:
+            - img "logout" [ref=e64]
+            - generic [ref=e67]: Sign out
+      - menu [ref=e68]:
+        - menuitem [ref=e69] [cursor=pointer]:
+          - img "table" [ref=e70]
+          - text: Ledger Records
+        - menuitem [ref=e73] [cursor=pointer]:
+          - img "camera" [ref=e74]
+          - text: Ingest & Trace
+        - menuitem [ref=e77] [cursor=pointer]:
+          - img "bar-chart" [ref=e78]
+          - text: Analytics
+        - menuitem [ref=e81] [cursor=pointer]:
+          - img "edit" [ref=e82]
+          - text: Compose
+        - menuitem [ref=e85] [cursor=pointer]:
+          - img "comment" [ref=e86]
+          - text: Chat
+        - menuitem [ref=e91] [cursor=pointer]:
+          - img "database" [ref=e92]
+          - text: Grounding
+        - menuitem [ref=e95] [cursor=pointer]:
+          - img "contacts" [ref=e96]
+          - text: Policies
+        - menuitem [ref=e99] [cursor=pointer]:
+          - img "audit" [ref=e100]
+          - text: Training (W15)
+        - menuitem [ref=e103] [cursor=pointer]:
+          - img "safety-certificate" [ref=e104]
+          - text: Gates
+        - menuitem [disabled]:
+          - generic: More
+    - main [ref=e107]:
+      - alert [ref=e817]:
+        - img "close-circle" [ref=e818]
+        - generic [ref=e821]:
+          - generic [ref=e822]: Could not load invoice data
+          - generic [ref=e823]: Ask Telegram to send a fresh Edit in PWA link. A spoken or WhatsApp 'approve' is never an approval.
+  - generic:
+    - generic [ref=e825]:
+      - img "close-circle" [ref=e826]
+      - generic [ref=e829]: Could not load invoice data
+    - generic [ref=e831]:
+      - img "close-circle" [ref=e832]
+      - generic [ref=e835]: Could not load invoice data

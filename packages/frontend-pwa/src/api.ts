@@ -120,9 +120,11 @@ export type LedgerInvoice = {
   totalAmount: string | number | null;
   overallConfidence: string | number;
   extractedData: ExtractedInvoice | null;
+  rawExtracted: unknown;
   status: ApprovalStatus;
   taxType: string;
   updatedAt: string;
+  createdAt: string;
 };
 
 export type InvoiceListPage = {
@@ -147,6 +149,7 @@ export function coerceLedger(row: unknown): LedgerInvoice {
     totalAmount: (rec.totalAmount ?? rec.total_amount ?? null) as string | number | null,
     overallConfidence: (rec.overallConfidence ?? rec.overall_confidence ?? 0) as string | number,
     extractedData: parseExtractedData(rec.extractedData ?? rec.extracted_data),
+    rawExtracted: rec.extractedData ?? rec.extracted_data ?? null,
     status: (
       status === 'pending' ||
       status === 'approved' ||
@@ -158,6 +161,7 @@ export function coerceLedger(row: unknown): LedgerInvoice {
     ) as ApprovalStatus,
     taxType: String(rec.taxType ?? rec.tax_type ?? 'UNKNOWN'),
     updatedAt: isoTimestamp(rec.updatedAt ?? rec.updated_at),
+    createdAt: isoTimestamp(rec.createdAt ?? rec.created_at),
   };
 }
 
@@ -222,6 +226,22 @@ export async function fetchInvoiceList(
   }
   if (!res.ok) throw new Error(await readError(res, 'Could not load invoices'));
   return parseInvoiceListPayload(await res.json(), page, pageSize);
+}
+
+export async function fetchAllInvoicesForAnalytics(): Promise<LedgerInvoice[]> {
+  const pageSize = 100;
+  const first = await fetchInvoiceList(1, pageSize);
+  if (!first.pagedByServer) return first.items;
+  const all = [...first.items];
+  let page = 2;
+  let hasMore = first.hasMore;
+  while (hasMore && page <= 50) {
+    const next = await fetchInvoiceList(page, pageSize);
+    all.push(...next.items);
+    hasMore = next.hasMore && next.items.length > 0;
+    page += 1;
+  }
+  return all;
 }
 
 export async function fetchInvoice(id: string): Promise<LedgerInvoice> {

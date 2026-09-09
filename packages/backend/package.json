@@ -5,14 +5,14 @@
   "main": "./dist/server.js",
   "scripts": {
     "build": "rimraf dist && tsc",
-    "dev": "tsx watch src/server.ts",
-    "worker:dev": "tsx watch src/outbox/worker.ts",
+    "dev": "tsx watch --exclude ../shared/dist --exclude ../shared/dist/** src/server.ts",
+    "worker:dev": "tsx watch --exclude ../shared/dist --exclude ../shared/dist/** src/outbox/worker.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
     "db:seed": "tsx src/db/seed.ts",
     "db:seed-admin": "tsx src/db/seed_admin.ts",
     "db:studio": "drizzle-kit studio",
-    "test": "tsx --test src/training/w15.test.ts src/ingest/wa_inbound.test.ts src/ingest/cpu_extract.test.ts src/ingest/mime_router.test.ts src/ingest/w1_common.test.ts src/ingest/gstin.test.ts src/gates/dashboard.test.ts src/queue/model_affinity.test.ts src/telegram/bot_api.test.ts src/utils/magic_link.test.ts src/utils/auth_me.test.ts src/compose/w6.test.ts src/sql_guard/parser.test.ts src/grounding/w9_w11.test.ts src/agents/stacy_burst.test.ts src/agents/stacy_policy.test.ts src/agents/voice_whisper.test.ts src/outbox/dead_letter.test.ts src/vault/w7.test.ts src/agents/gwen_router.test.ts src/invoices/list.test.ts src/invoices/reject_gate.test.ts",
+    "test": "tsx --test src/training/w15.test.ts src/ingest/wa_inbound.test.ts src/ingest/cpu_extract.test.ts src/ingest/mime_router.test.ts src/ingest/w1_common.test.ts src/ingest/gstin.test.ts src/gates/dashboard.test.ts src/queue/model_affinity.test.ts src/telegram/bot_api.test.ts src/utils/magic_link.test.ts src/utils/auth_me.test.ts src/utils/single_instance.test.ts src/compose/w6.test.ts src/sql_guard/parser.test.ts src/grounding/w9_w11.test.ts src/agents/stacy_burst.test.ts src/agents/stacy_policy.test.ts src/agents/voice_whisper.test.ts src/outbox/dead_letter.test.ts src/outbox/process_batch.test.ts src/vault/w7.test.ts src/agents/gwen_router.test.ts src/observability/tracer.test.ts src/invoices/list.test.ts src/invoices/reject_gate.test.ts src/policies/w3.test.ts src/stacy_live/session_manager.test.ts src/stacy_live/alignment.test.ts src/stacy_live/policy_evaluator.test.ts src/stacy_live/media_ingest.test.ts src/voice/voice_pipeline.test.ts src/routes/policy_routes.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

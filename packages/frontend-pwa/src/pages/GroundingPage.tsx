@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   Alert,
+  App as AntdApp,
   Button,
   Card,
   Form,
@@ -10,11 +11,11 @@ import {
   Table,
   Tabs,
   Typography,
-  message,
 } from 'antd';
 import {
   formatInr,
   type GeneratedQueryResult,
+  type LedgerListItem,
   type ReconciliationReport,
   type VaultQueryKind,
   type VaultResult,
@@ -39,6 +40,7 @@ const VAULT_KINDS: { value: VaultQueryKind; label: string; adminOnly: boolean }[
 ];
 
 export function GroundingPage({ invoices, listError }: GroundingPageProps) {
+  const { message } = AntdApp.useApp();
   const role = sessionRole();
   const isAdmin = role === 'admin';
   const [vaultForm] = Form.useForm<{
@@ -60,6 +62,9 @@ export function GroundingPage({ invoices, listError }: GroundingPageProps) {
   const [queryResult, setQueryResult] = useState<GeneratedQueryResult | null>(null);
   const [reconcileBusy, setReconcileBusy] = useState(false);
   const [report, setReport] = useState<ReconciliationReport | null>(null);
+  const [ledgersBusy, setLedgersBusy] = useState(false);
+  const [ledgers, setLedgers] = useState<LedgerListItem[]>([]);
+  const [ledgersHasMore, setLedgersHasMore] = useState(false);
 
   const postJson = async (path: string, body: unknown) => {
     const res = await fetch(`${API_BASE}${path}`, {
@@ -136,6 +141,27 @@ export function GroundingPage({ invoices, listError }: GroundingPageProps) {
       message.error(err instanceof Error ? err.message : 'Query failed');
     } finally {
       setQueryBusy(false);
+    }
+  };
+
+  const loadLedgers = async (values?: { companyId?: string; stateCode?: string }) => {
+    setLedgersBusy(true);
+    try {
+      const params = new URLSearchParams({ limit: '50', offset: '0' });
+      const companyId = values?.companyId?.trim();
+      const stateCode = values?.stateCode?.trim();
+      if (companyId) params.set('companyId', companyId);
+      if (stateCode) params.set('stateCode', stateCode);
+      const res = await fetch(`${API_BASE}/api/ledgers?${params}`, { headers: authHeaders() });
+      const data = (await res.json()) as { items?: LedgerListItem[]; hasMore?: boolean; error?: string };
+      if (res.status === 403) throw new Error('Ledgers are admin-only.');
+      if (!res.ok) throw new Error(typeof data.error === 'string' ? data.error : 'Could not load ledgers');
+      setLedgers(data.items ?? []);
+      setLedgersHasMore(Boolean(data.hasMore));
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : 'Could not load ledgers');
+    } finally {
+      setLedgersBusy(false);
     }
   };
 
@@ -311,6 +337,56 @@ export function GroundingPage({ invoices, listError }: GroundingPageProps) {
           },
           ...(isAdmin
             ? [
+                {
+                  key: 'ledgers',
+                  label: 'Ledgers',
+                  children: (
+                    <Space direction="vertical" style={{ width: '100%' }}>
+                      <Form
+                        layout="inline"
+                        onFinish={(values: { companyId?: string; stateCode?: string }) => void loadLedgers(values)}
+                      >
+                        <Form.Item extra="Tally company key, not a tenant." label="Company" name="companyId">
+                          <Input placeholder="DEFAULT" />
+                        </Form.Item>
+                        <Form.Item label="State code" name="stateCode">
+                          <Input placeholder="27" maxLength={2} />
+                        </Form.Item>
+                        <Form.Item>
+                          <Button type="primary" htmlType="submit" loading={ledgersBusy}>
+                            Load ledgers
+                          </Button>
+                        </Form.Item>
+                      </Form>
+                      {ledgersHasMore ? (
+                        <Text type="secondary">More rows exist. Narrow company or state.</Text>
+                      ) : null}
+                      <Table
+                        size="small"
+                        pagination={false}
+                        dataSource={ledgers}
+                        rowKey="id"
+                        columns={[
+                          { title: 'Name', dataIndex: 'name', ellipsis: true },
+                          { title: 'Parent', dataIndex: 'parentGroup', ellipsis: true },
+                          { title: 'Company', dataIndex: 'companyId', width: 120 },
+                          { title: 'State', dataIndex: 'stateCode', width: 80, render: (value: string | null) => value ?? '—' },
+                          {
+                            title: 'Side',
+                            dataIndex: 'isDebit',
+                            width: 72,
+                            render: (value: boolean) => (value ? 'Dr' : 'Cr'),
+                          },
+                          {
+                            title: 'Closing',
+                            dataIndex: 'closingBalance',
+                            render: (value: string) => formatInr(Number(value)),
+                          },
+                        ]}
+                      />
+                    </Space>
+                  ),
+                },
                 {
                   key: 'query',
                   label: 'Grey query (W11)',

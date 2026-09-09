@@ -1,0 +1,87 @@
+- generic [active] [ref=e1]:
+  - generic [ref=e42]:
+    - banner [ref=e43]:
+      - generic [ref=e44]:
+        - heading "Gwen Control" [level=4] [ref=e45]
+        - generic [ref=e46]:
+          - button "bulb Dark" [ref=e48] [cursor=pointer]:
+            - img "bulb" [ref=e50]
+            - generic [ref=e53]: Dark
+          - button "check-circle Telegram 8844300287" [ref=e55] [cursor=pointer]:
+            - img "check-circle" [ref=e57]
+            - generic [ref=e61]: Telegram 8844300287
+          - button "logout Sign out" [ref=e63] [cursor=pointer]:
+            - img "logout" [ref=e65]
+            - generic [ref=e68]: Sign out
+      - menu [ref=e69]:
+        - menuitem [ref=e70] [cursor=pointer]:
+          - img "table" [ref=e71]
+          - text: Ledger Records
+        - menuitem [ref=e74] [cursor=pointer]:
+          - img "camera" [ref=e75]
+          - text: Ingest & Trace
+        - menuitem [ref=e78] [cursor=pointer]:
+          - img "bar-chart" [ref=e79]
+          - text: Analytics
+        - menuitem [ref=e82] [cursor=pointer]:
+          - img "edit" [ref=e83]
+          - text: Compose
+        - menuitem [ref=e86] [cursor=pointer]:
+          - img "comment" [ref=e87]
+          - text: Chat
+        - menuitem [ref=e92] [cursor=pointer]:
+          - img "database" [ref=e93]
+          - text: Grounding
+        - menuitem [ref=e96] [cursor=pointer]:
+          - img "contacts" [ref=e97]
+          - text: Policies
+        - menuitem [ref=e100] [cursor=pointer]:
+          - img "audit" [ref=e101]
+          - text: Training (W15)
+        - menuitem [ref=e104] [cursor=pointer]:
+          - img "safety-certificate" [ref=e105]
+          - text: Gates
+        - menuitem [disabled]:
+          - generic: More
+    - main [ref=e108]:
+      - generic [ref=e109]:
+        - heading "Ingest & live pipeline trace" [level=4] [ref=e111]
+        - generic [ref=e113]:
+          - text: Polls
+          - code [ref=e115]: GET /api/ingest/jobs/:jobId
+          - text: . Clerks only see their own jobs (Fastify 403 otherwise). Traces survive a refresh in this tab via sessionStorage. Approve still does not export to Tally.
+        - generic "Ingest lane legend" [ref=e117]:
+          - generic [ref=e118]: PDF_TEXT — born-digital PDF · cpu
+          - generic [ref=e120]: PDF_SCAN — raster PDF · Stark
+          - generic [ref=e122]: XLSX — exceljs · not Grey
+          - generic [ref=e124]: CSV — csv-parse
+          - generic [ref=e126]: VISION — image · Stark
+        - alert [ref=e129]:
+          - img "info-circle" [ref=e130]
+          - generic [ref=e133]:
+            - generic [ref=e134]: Server gates, not browser gates
+            - generic [ref=e135]: Page count (PDF_MAX_PAGES, default 20) and MIME are enforced after upload. A 30-page annex is a Telegram escalation, not a silent drop. This page never runs OCR or GST math.
+        - generic [ref=e140]:
+          - heading "Upload document" [level=4] [ref=e141]
+          - text: Camera photos, multi-page PDFs, xlsx, csv, and several images at once. The original file is stored; Fastify picks CPU vs vision from magic bytes, not the file extension. Each file is one W1 job — a PDF is not split in the browser. Do not downscale a photo here.
+          - button "Drop images, PDF, xlsx, or csv, or press Enter to browse" [ref=e142]:
+            - generic [ref=e144]:
+              - img "upload" [ref=e146]
+              - generic [ref=e149]: Drop images, PDF, xlsx, or csv here
+          - generic [ref=e152]:
+            - generic [ref=e153]: Camera
+            - switch "Back Front" [checked] [ref=e155] [cursor=pointer]:
+              - generic [ref=e157]:
+                - generic: Back
+                - generic: Front
+          - generic [ref=e158]:
+            - button "camera Open camera" [ref=e160] [cursor=pointer]:
+              - img "camera" [ref=e162]
+              - generic [ref=e165]: Open camera
+            - button "upload Browse or drop images, PDF, xlsx, or csv" [ref=e167] [cursor=pointer]:
+              - img "upload" [ref=e169]
+              - generic [ref=e172]: Browse or drop images, PDF, xlsx, or csv
+            - button "Android capture picker (back)" [ref=e174] [cursor=pointer]
+  - generic [ref=e177]:
+    - img "check-circle" [ref=e178]
+    - generic [ref=e181]: Signed in

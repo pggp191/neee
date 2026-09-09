@@ -28,6 +28,7 @@ The folder name `claude-erp-backend` is historical. This is **Gwen** (Fastify + 
 - `expires_at` / `next_retry_at` / `locked_at` from Postgres `now()`. PWA save guards `updated_at`.
 - Intake: magic bytes (`file-type`), not extension. Grey: `sql_guard` then Ben on `gwen_readonly`.
 - Telegram cards: `telegram-hitl`. Grounding: `gwen-grounding`.
+- W3 admin allowlist: `GET`/`POST /api/policies`, `POST /api/policies/:id/delete`. Not WhatsApp send.
 
 ## Forbidden
 

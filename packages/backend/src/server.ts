@@ -40,18 +40,21 @@ import {
   type MagicLinkJwtPayload,
 } from '@gwen/shared';
 import { env } from './config/env.js';
-import { telegramDispatchReady } from './telegram/bot_api.js';
+import { telegramDispatchReady, telegramWebhookReady } from './telegram/bot_api.js';
 import { db, queryClient } from './db/client.js';
 import { auditLogs, invoices, modelTrainingDataset, outboxEvents, users } from './db/schema.js';
 import { requireInvoiceScope, requireRole } from './middleware/rbac.js';
 import { telegramWebhookRoutes } from './webhooks/telegram.js';
 import { BenVaultAgent } from './agents/ben_vault.js';
-import { drainVoiceProcesses } from './agents/voice_whisper.js';
+import { drainVoicePipeline } from './voice/voice_pipeline.js';
+import { stacyRoutes } from './routes/stacy_routes.js';
+import { policyRoutes } from './routes/policy_routes.js';
 import { signSessionJwt } from './utils/magic_link.js';
 import { decideTrainingVerify } from './training/w15.js';
 import { loadGatesDashboard } from './gates/dashboard.js';
 import { runW6Compose } from './compose/w6.js';
 import { runW5Chat } from './agents/gwen_router.js';
+import { registerObservabilityRoutes } from './observability/routes.js';
 import { listInvoicesPage } from './invoices/list.js';
 import { runW9Research } from './research/w9.js';
 import { runW11Query } from './query/w11.js';
@@ -60,6 +63,12 @@ import { collectHumanFieldDiffs, prepareInvoiceApproval } from './invoices/appro
 import { decideInvoiceReject } from './invoices/reject_gate.js';
 import { runW7Vault } from './vault/w7.js';
 import { assertJsonbObject } from './utils/jsonb.js';
+import {
+  acquireInstanceLock,
+  duplicateInstanceMessage,
+  isAddrInUse,
+  probeGwenHealth,
+} from './utils/single_instance.js';
 
 export async function buildServer() {
   const fastify = Fastify({ logger: true });
@@ -82,9 +91,12 @@ export async function buildServer() {
   });
 
   await fastify.register(telegramWebhookRoutes);
+  await fastify.register(stacyRoutes);
+  await fastify.register(policyRoutes);
+  await registerObservabilityRoutes(fastify);
 
   fastify.addHook('onClose', async () => {
-    await drainVoiceProcesses();
+    await drainVoicePipeline();
   });
 
   fastify.get('/health', async () => {
@@ -106,6 +118,7 @@ export async function buildServer() {
         : 'degraded';
 
     const telegram = telegramDispatchReady();
+    const webhook = telegramWebhookReady();
     return {
       status,
       timestamp: new Date().toISOString(),
@@ -115,6 +128,8 @@ export async function buildServer() {
       unalertedDeadLetters: deadLetter.length,
       telegramDispatchReady: telegram.ok,
       telegramDispatchBlocker: telegram.ok ? null : telegram.reason,
+      telegramWebhookReady: webhook.ok,
+      telegramWebhookBlocker: webhook.ok ? null : webhook.reason,
     };
   });
 
@@ -698,11 +713,43 @@ class ApproveConflictError extends Error {
 }
 
 async function start() {
+  const origin = `http://${env.HOST}:${env.PORT}`;
+  const lock = acquireInstanceLock('gwen-backend');
+  if (!lock.ok) {
+    const healthy = await probeGwenHealth(origin);
+    if (healthy) {
+      console.error(duplicateInstanceMessage('gwen-backend', { pid: lock.pid, origin }));
+      process.exit(0);
+    }
+    console.error(
+      `Gwen API lock is held${lock.pid ? ` by pid ${lock.pid}` : ''} but ${origin}/health did not respond. Stop the other process, then retry.`,
+    );
+    process.exit(1);
+  }
+
   const app = await buildServer();
+  const release = (): void => lock.release();
+  app.addHook('onClose', async () => {
+    release();
+  });
+  process.on('exit', release);
+
   try {
     await app.listen({ port: env.PORT, host: env.HOST });
     app.log.info(`Fastify Core API running on http://${env.HOST}:${env.PORT}`);
   } catch (err) {
+    release();
+    if (isAddrInUse(err)) {
+      const healthy = await probeGwenHealth(origin);
+      if (healthy) {
+        console.error(duplicateInstanceMessage('gwen-backend', { origin }));
+        process.exit(0);
+      }
+      console.error(
+        `Port ${env.PORT} is already in use on ${env.HOST}. Stop the other listener, then retry. Not starting a second Gwen API.`,
+      );
+      process.exit(1);
+    }
     app.log.error(err);
     process.exit(1);
   }

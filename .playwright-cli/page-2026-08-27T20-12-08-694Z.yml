@@ -1,0 +1,126 @@
+- generic [ref=f1e5]:
+  - banner [ref=f1e6]:
+    - generic [ref=f1e7]:
+      - heading "Gwen Control" [level=4] [ref=f1e8]
+      - generic [ref=f1e9]:
+        - button "bulb Dark" [ref=f1e11] [cursor=pointer]:
+          - img "bulb" [ref=f1e13]
+          - generic [ref=f1e16]: Dark
+        - button "Link Telegram" [ref=f1e18] [cursor=pointer]
+        - button "logout Sign out" [ref=f1e21] [cursor=pointer]:
+          - img "logout" [ref=f1e23]
+          - generic [ref=f1e26]: Sign out
+    - menu [ref=f1e27]:
+      - menuitem [ref=f1e28] [cursor=pointer]:
+        - img "table" [ref=f1e29]
+        - text: Ledger Records
+      - menuitem [ref=f1e32] [cursor=pointer]:
+        - img "camera" [ref=f1e33]
+        - text: Ingest & Trace
+      - menuitem [ref=f1e36] [cursor=pointer]:
+        - img "bar-chart" [ref=f1e37]
+        - text: Analytics
+      - menuitem [ref=f1e40] [cursor=pointer]:
+        - img "edit" [ref=f1e41]
+        - text: Compose
+      - menuitem [ref=f1e44] [cursor=pointer]:
+        - img "comment" [ref=f1e45]
+        - text: Chat
+      - menuitem [ref=f1e50] [cursor=pointer]:
+        - img "database" [ref=f1e51]
+        - text: Grounding
+      - menuitem [ref=f1e54] [cursor=pointer]:
+        - img "contacts" [ref=f1e55]
+        - text: Policies
+      - menuitem [ref=f1e58] [cursor=pointer]:
+        - img "audit" [ref=f1e59]
+        - text: Training (W15)
+      - menuitem [ref=f1e62] [cursor=pointer]:
+        - img "safety-certificate" [ref=f1e63]
+        - text: Gates
+      - menuitem [disabled]:
+        - generic: More
+  - main [ref=f1e66]:
+    - generic [ref=f1e67]:
+      - heading "Ingest & live pipeline trace" [level=4] [ref=f1e69]
+      - generic [ref=f1e71]:
+        - text: Polls
+        - code [ref=f1e73]: GET /api/ingest/jobs/:jobId
+        - text: . Clerks only see their own jobs (Fastify 403 otherwise). Traces survive a refresh in this tab via sessionStorage. Approve still does not export to Tally.
+      - generic "Ingest lane legend" [ref=f1e75]:
+        - generic [ref=f1e76]: PDF_TEXT — born-digital PDF · cpu
+        - generic [ref=f1e78]: PDF_SCAN — raster PDF · Stark
+        - generic [ref=f1e80]: XLSX — exceljs · not Grey
+        - generic [ref=f1e82]: CSV — csv-parse
+        - generic [ref=f1e84]: VISION — image · Stark
+      - alert [ref=f1e87]:
+        - img "info-circle" [ref=f1e88]
+        - generic [ref=f1e91]:
+          - generic [ref=f1e92]: Server gates, not browser gates
+          - generic [ref=f1e93]: Page count (PDF_MAX_PAGES, default 20) and MIME are enforced after upload. A 30-page annex is a Telegram escalation, not a silent drop. This page never runs OCR or GST math.
+      - generic [ref=f1e95]:
+        - generic [ref=f1e98]:
+          - heading "Upload document" [level=4] [ref=f1e99]
+          - text: Camera photos, multi-page PDFs, xlsx, csv, and several images at once. The original file is stored; Fastify picks CPU vs vision from magic bytes, not the file extension. Each file is one W1 job — a PDF is not split in the browser. Do not downscale a photo here.
+          - button "Drop images, PDF, xlsx, or csv, or press Enter to browse" [ref=f1e100]:
+            - generic [ref=f1e102]:
+              - img "upload" [ref=f1e104]
+              - generic [ref=f1e107]: gwen-phase3-sample.csv
+          - button "Preview gwen-phase3-sample.csv" [ref=f1e109] [cursor=pointer]:
+            - img "upload" [ref=f1e110]
+          - generic [ref=f1e113]:
+            - button "left Previous file" [disabled] [ref=f1e115]:
+              - generic:
+                - img "left"
+              - generic: Previous file
+            - generic [ref=f1e116]: 1 / 1 — gwen-phase3-sample.csv
+            - button "right Next file" [disabled] [ref=f1e119]:
+              - generic:
+                - img "right"
+              - generic: Next file
+          - generic [ref=f1e122]:
+            - generic [ref=f1e123]: Camera
+            - switch "Back Front" [checked] [ref=f1e125] [cursor=pointer]:
+              - generic [ref=f1e127]:
+                - generic: Back
+                - generic: Front
+          - generic [ref=f1e128]:
+            - button "camera Open camera" [ref=f1e130] [cursor=pointer]:
+              - img "camera" [ref=f1e132]
+              - generic [ref=f1e135]: Open camera
+            - button "upload Browse or drop images, PDF, xlsx, or csv" [ref=f1e137] [cursor=pointer]:
+              - img "upload" [ref=f1e139]
+              - generic [ref=f1e142]: Browse or drop images, PDF, xlsx, or csv
+            - button "Android capture picker (back)" [ref=f1e144] [cursor=pointer]
+        - generic [ref=f1e149]:
+          - generic [ref=f1e151]:
+            - generic [ref=f1e152]: Intake gwen-phase3-sample.csv
+            - generic [ref=f1e154]:
+              - generic [ref=f1e155]: waiting
+              - button "Dismiss" [ref=f1e158] [cursor=pointer]
+          - generic [ref=f1e160]:
+            - generic [ref=f1e161]: Job eecf086a-13ca-4302-915d-27e149c739e2
+            - generic [ref=f1e162]: Lane is assigned on the server from magic bytes, not the file extension.
+            - generic [ref=f1e163]:
+              - generic [ref=f1e165]:
+                - generic [ref=f1e166]: "1"
+                - generic [ref=f1e167]:
+                  - generic [ref=f1e168]: MIME detected
+                  - generic [ref=f1e169]: magic bytes, not the extension
+              - generic [ref=f1e171]:
+                - generic [ref=f1e172]: "2"
+                - generic [ref=f1e173]:
+                  - generic [ref=f1e174]: Extraction lane
+                  - generic [ref=f1e175]: PDF / xlsx / csv CPU or Stark VL
+              - generic [ref=f1e177]:
+                - generic [ref=f1e178]: "3"
+                - generic [ref=f1e179]:
+                  - generic [ref=f1e180]: Ben calculation
+                  - generic [ref=f1e181]: line totals, GST split, ₹0.50 gate
+              - generic [ref=f1e183]:
+                - generic [ref=f1e184]: "4"
+                - generic [ref=f1e185]:
+                  - generic [ref=f1e186]: Staged
+                  - generic [ref=f1e187]: pending invoice + Telegram card
+            - text: Queued. Waiting for the P2 worker to start MIME validation.
+            - button "View staged invoice" [disabled] [ref=f1e190]

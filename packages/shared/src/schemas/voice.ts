@@ -9,3 +9,12 @@ export const WhisperTranscriptSchema = z.object({
 });
 
 export type WhisperTranscript = z.infer<typeof WhisperTranscriptSchema>;
+
+/** W10 job into the voice pipeline. A spoken figure is never an approval. */
+export const VoiceTranscriptionJobSchema = z.object({
+  sourcePath: z.string().min(1),
+  extraTerms: z.array(z.string()).default([]),
+  contactKey: z.string().min(1).optional(),
+});
+
+export type VoiceTranscriptionJob = z.infer<typeof VoiceTranscriptionJobSchema>;

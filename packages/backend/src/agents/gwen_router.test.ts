@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   ChatRequestSchema,
+  ChatResponseSchema,
   InvoiceListQuerySchema,
   MAX_DELEGATION_HOPS,
   nextDelegation,
 } from '@gwen/shared';
-import { classifyChatIntent, vaultQueryFromChat } from './gwen_router.js';
+import { classifyChatIntent, planChatHops, vaultQueryFromChat } from './gwen_router.js';
 
 describe('W5 Pass 1 intent', () => {
   it('routes URLs and supplier lookup to Tom', () => {
@@ -72,6 +73,57 @@ describe('W5 chat contract', () => {
     });
     assert.equal(parsed.history.length, 1);
     assert.equal(vaultQueryFromChat(parsed.query, { companyId: parsed.companyId }).kind, 'LEDGER_BALANCE');
+  });
+
+  it('keeps progress events on the chat response contract', () => {
+    const parsed = ChatResponseSchema.parse({
+      turnId: '11111111-1111-4111-8111-111111111111',
+      query: 'closing balance for Sharma Logistics',
+      intent: 'ben',
+      specialist: 'ben',
+      hopsUsed: 1,
+      hopLimitReached: false,
+      escalated: false,
+      answer: 'No matching vault rows.',
+    });
+    assert.deepEqual(parsed.progress, []);
+  });
+});
+
+describe('W5 compound hop plan', () => {
+  it('plans Tom then Ben then Ferb within three hops', () => {
+    const plan = planChatHops(
+      'Look up market rates for TMT, compare with ledger history for Sharma Logistics, summarize in Hinglish',
+      'admin',
+    );
+    assert.equal(plan.truncated, false);
+    assert.equal(plan.primary, 'compound');
+    assert.deepEqual(
+      plan.hops.map((hop) => hop.agent),
+      ['tom', 'ben', 'ferb'],
+    );
+  });
+
+  it('escalates Tom then Grey then Ferb instead of returning a truncated chain', () => {
+    const plan = planChatHops(
+      'Look up supplier catalogue then write me a SQL of invoices and summarize in Hindi',
+      'admin',
+    );
+    assert.equal(plan.truncated, true);
+    assert.ok(plan.hops.length < 3);
+    assert.equal(
+      plan.hops.reduce((sum, hop) => sum + (hop.agent === 'grey' ? 2 : 1), 0) <= MAX_DELEGATION_HOPS,
+      true,
+    );
+  });
+
+  it('strips Grey and Jarvis hops for clerks', () => {
+    const grey = planChatHops('how many invoices group by vendor', 'clerk');
+    assert.equal(grey.hops.length, 0);
+    assert.equal(grey.primary, 'grey');
+    const jarvis = planChatHops('explain the discrepancy on this invoice', 'clerk');
+    assert.equal(jarvis.hops.length, 0);
+    assert.equal(jarvis.primary, 'jarvis');
   });
 });
 

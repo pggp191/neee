@@ -8,7 +8,7 @@ import { db } from '../db/client.js';
 import { invoices, auditLogs } from '../db/schema.js';
 import { verifyTelegramActor } from '../middleware/rbac.js';
 import { enqueueGwenJob } from '../queue/model_affinity.js';
-import { answerCallbackQuery, editTelegramMessage } from '../telegram/bot_api.js';
+import { answerCallbackQuery, editTelegramMessage, telegramBotToken } from '../telegram/bot_api.js';
 import { prepareInvoiceApproval } from '../invoices/approve_gate.js';
 
 type TelegramUpdate = {
@@ -156,11 +156,11 @@ export async function telegramWebhookRoutes(fastify: FastifyInstance) {
       if (!fileId) return reply.send({ ok: true });
 
       const fileMetaRes = await fetch(
-        `https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/getFile?file_id=${fileId}`,
+        `https://api.telegram.org/bot${telegramBotToken()}/getFile?file_id=${fileId}`,
       );
       const fileMeta = (await fileMetaRes.json()) as { ok: boolean; result?: { file_path?: string } };
       if (fileMeta.ok && fileMeta.result?.file_path) {
-        const downloadUrl = `https://api.telegram.org/file/bot${env.TELEGRAM_BOT_TOKEN}/${fileMeta.result.file_path}`;
+        const downloadUrl = `https://api.telegram.org/file/bot${telegramBotToken()}/${fileMeta.result.file_path}`;
         const localFileName = `tg_${Date.now()}_${path.basename(fileMeta.result.file_path)}`;
         const localSavePath = path.resolve(env.MEDIA_STORAGE_PATH, localFileName);
         await mkdir(path.dirname(localSavePath), { recursive: true });

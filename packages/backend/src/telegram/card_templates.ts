@@ -1,5 +1,4 @@
 import { formatInr } from '@gwen/shared';
-import { env } from '../config/env.js';
 import { escapeMarkdown } from './bot_api.js';
 import { pwaOrigin, signMagicLink } from '../utils/magic_link.js';
 import type { UserRole } from '@gwen/shared';
@@ -43,8 +42,4 @@ export function buildInvoiceApprovalText(params: {
     ? `\n⚠️ *Low Confidence:* ${escapeMarkdown(params.lowConfidenceFieldsList.join(', '))}`
     : '';
   return `🧾 *New Invoice Extracted*\n\n*Vendor:* ${escapeMarkdown(params.vendorName)}\n*Total:* ${formatInr(params.totalAmount)}${warning}\n\n_Please choose an action below:_`;
-}
-
-export function telegramAdminChatId(): string {
-  return env.TELEGRAM_ADMIN_CHAT_ID;
 }

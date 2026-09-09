@@ -1,0 +1,177 @@
+- generic [ref=e41]:
+  - banner [ref=e42]:
+    - generic [ref=e43]:
+      - heading "Gwen Control" [level=4] [ref=e44]
+      - generic [ref=e45]:
+        - button "bulb Light" [ref=e569] [cursor=pointer]:
+          - img "bulb" [ref=e49]
+          - generic [ref=e52]: Light
+        - button "check-circle Telegram 8844300287" [ref=e54] [cursor=pointer]:
+          - img "check-circle" [ref=e56]
+          - generic [ref=e60]: Telegram 8844300287
+        - button "logout Sign out" [ref=e62] [cursor=pointer]:
+          - img "logout" [ref=e64]
+          - generic [ref=e67]: Sign out
+    - menu [ref=e68]:
+      - menuitem [active] [ref=e69] [cursor=pointer]:
+        - img "table" [ref=e70]
+        - text: Ledger Records
+      - menuitem [ref=e73] [cursor=pointer]:
+        - img "camera" [ref=e74]
+        - text: Ingest & Trace
+      - menuitem [ref=e77] [cursor=pointer]:
+        - img "bar-chart" [ref=e78]
+        - text: Analytics
+      - menuitem [ref=e81] [cursor=pointer]:
+        - img "edit" [ref=e82]
+        - text: Compose
+      - menuitem [ref=e85] [cursor=pointer]:
+        - img "comment" [ref=e86]
+        - text: Chat
+      - menuitem [ref=e91] [cursor=pointer]:
+        - img "database" [ref=e92]
+        - text: Grounding
+      - menuitem [ref=e95] [cursor=pointer]:
+        - img "contacts" [ref=e96]
+        - text: Policies
+      - menuitem [ref=e99] [cursor=pointer]:
+        - img "audit" [ref=e100]
+        - text: Training (W15)
+      - menuitem [ref=e103] [cursor=pointer]:
+        - img "safety-certificate" [ref=e104]
+        - text: Gates
+      - menuitem [disabled]:
+        - generic: More
+  - main [ref=e107]:
+    - generic [ref=e613]:
+      - generic [ref=e614]:
+        - generic [ref=e615]:
+          - strong [ref=e616]: 6 invoices approved in this page
+          - text: "| Total: ₹7,08,000.00"
+          - generic [ref=e617]: Export still posts every approved row, not only this page
+        - generic [ref=e618]:
+          - button "Sync Batch to Tally" [ref=e620] [cursor=pointer]
+          - button "Download XML" [ref=e623] [cursor=pointer]
+      - generic [ref=e625]:
+        - table [ref=e632]:
+          - rowgroup [ref=e633]:
+            - row [ref=e634]:
+              - columnheader "Vendor" [ref=e635]
+              - columnheader "Date" [ref=e636]
+              - columnheader "Total Amount" [ref=e637]
+              - columnheader "Confidence" [ref=e638]
+              - columnheader "Tax" [ref=e639]
+              - columnheader "Status" [ref=e640]
+              - columnheader "Action" [ref=e641]
+          - rowgroup [ref=e642]:
+            - row [ref=e643]:
+              - cell [ref=e644]:
+                - strong [ref=e645]: Sharma Logistics Pvt Ltd
+              - cell "2026-08-26" [ref=e646]
+              - cell "₹1,18,000.00" [ref=e647]
+              - cell [ref=e648]:
+                - progressbar [ref=e649]:
+                  - img "check-circle" [ref=e654]
+              - cell "INTRA_STATE (CGST + SGST)" [ref=e657]
+              - cell "APPROVED" [ref=e659]
+              - cell [ref=e661]:
+                - button "Inspect / Edit" [ref=e662] [cursor=pointer]
+            - row [ref=e664]:
+              - cell [ref=e665]:
+                - strong [ref=e666]: Sharma Logistics Pvt Ltd
+              - cell "2026-08-26" [ref=e667]
+              - cell "₹1,18,000.00" [ref=e668]
+              - cell [ref=e669]:
+                - progressbar [ref=e670]:
+                  - generic "71%" [ref=e674]
+              - cell "INTRA_STATE (CGST + SGST)" [ref=e675]
+              - cell "REJECTED" [ref=e677]
+              - cell [ref=e679]:
+                - button "Inspect / Edit" [ref=e680] [cursor=pointer]
+            - row [ref=e682]:
+              - cell [ref=e683]:
+                - strong [ref=e684]: Sharma Logistics Pvt Ltd
+              - cell "2026-08-26" [ref=e685]
+              - cell "₹1,18,000.00" [ref=e686]
+              - cell [ref=e687]:
+                - progressbar [ref=e688]:
+                  - generic "71%" [ref=e692]
+              - cell "INTRA_STATE (CGST + SGST)" [ref=e693]
+              - cell "APPROVED" [ref=e695]
+              - cell [ref=e697]:
+                - button "Inspect / Edit" [ref=e698] [cursor=pointer]
+            - row [ref=e700]:
+              - cell [ref=e701]:
+                - strong [ref=e702]: Sharma Logistics Pvt Ltd
+              - cell "2026-08-26" [ref=e703]
+              - cell "₹1,18,000.00" [ref=e704]
+              - cell [ref=e705]:
+                - progressbar [ref=e706]:
+                  - img "check-circle" [ref=e711]
+              - cell "INTRA_STATE (CGST + SGST)" [ref=e714]
+              - cell "REJECTED" [ref=e716]
+              - cell [ref=e718]:
+                - button "Inspect / Edit" [ref=e719] [cursor=pointer]
+            - row [ref=e721]:
+              - cell [ref=e722]:
+                - strong [ref=e723]: Sharma Logistics Pvt Ltd
+              - cell "2026-08-26" [ref=e724]
+              - cell "₹1,18,000.00" [ref=e725]
+              - cell [ref=e726]:
+                - progressbar [ref=e727]:
+                  - generic "76%" [ref=e731]
+              - cell "INTRA_STATE (CGST + SGST)" [ref=e732]
+              - cell "APPROVED" [ref=e734]
+              - cell [ref=e736]:
+                - button "Inspect / Edit" [ref=e737] [cursor=pointer]
+            - row [ref=e739]:
+              - cell [ref=e740]:
+                - strong [ref=e741]: Sharma Logistics Pvt Ltd
+              - cell "2026-08-26" [ref=e742]
+              - cell "₹1,18,000.00" [ref=e743]
+              - cell [ref=e744]:
+                - progressbar [ref=e745]:
+                  - generic "76%" [ref=e749]
+              - cell "INTRA_STATE (CGST + SGST)" [ref=e750]
+              - cell "APPROVED" [ref=e752]
+              - cell [ref=e754]:
+                - button "Inspect / Edit" [ref=e755] [cursor=pointer]
+            - row [ref=e757]:
+              - cell [ref=e758]:
+                - strong [ref=e759]: Sharma Logistics Pvt Ltd
+              - cell "2026-08-26" [ref=e760]
+              - cell "₹1,18,000.00" [ref=e761]
+              - cell [ref=e762]:
+                - progressbar [ref=e763]:
+                  - generic "71%" [ref=e767]
+              - cell "INTRA_STATE (CGST + SGST)" [ref=e768]
+              - cell "APPROVED" [ref=e770]
+              - cell [ref=e772]:
+                - button "Inspect / Edit" [ref=e773] [cursor=pointer]
+            - row [ref=e775]:
+              - cell [ref=e776]:
+                - strong [ref=e777]: Sharma Logistics Pvt Ltd
+              - cell "2026-08-26" [ref=e778]
+              - cell "₹1,18,000.00" [ref=e779]
+              - cell [ref=e780]:
+                - progressbar [ref=e781]:
+                  - generic "76%" [ref=e785]
+              - cell "INTRA_STATE (CGST + SGST)" [ref=e786]
+              - cell "APPROVED" [ref=e788]
+              - cell [ref=e790]:
+                - button "Inspect / Edit" [ref=e791] [cursor=pointer]
+        - list [ref=e794]:
+          - listitem [ref=e795]: 1–8 (more available)
+          - listitem "Previous Page" [ref=e796]:
+            - button [disabled] [ref=e797]:
+              - img "left" [ref=e798]
+          - listitem "1" [ref=e801] [cursor=pointer]
+          - listitem "2" [ref=e803] [cursor=pointer]
+          - listitem "Next Page" [ref=e805] [cursor=pointer]:
+            - button [ref=e806]:
+              - img "right" [ref=e807]
+          - listitem [ref=e810]:
+            - generic "Page Size" [ref=e811] [cursor=pointer]:
+              - generic [ref=e813]:
+                - combobox "Page Size" [ref=e815]
+                - generic "8 / page" [ref=e816]

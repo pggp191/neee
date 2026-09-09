@@ -206,7 +206,9 @@ export class BenVaultAgent {
       if (line.taxRate.value === null) {
         return haltRecompute(taxType, zeroTaxAcceptable, 'TAX_RATE_NOT_FOUND');
       }
-      const lineSubtotal = line.quantity.value * line.unitPrice.value;
+      const discount = line.discountPercent?.value ?? 0;
+      const lineSubtotal =
+        Math.round(line.quantity.value * line.unitPrice.value * (1 - discount / 100) * 100) / 100;
       subtotal += lineSubtotal;
       taxAmount += lineSubtotal * (line.taxRate.value / 100);
     }

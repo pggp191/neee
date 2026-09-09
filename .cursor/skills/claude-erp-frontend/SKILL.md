@@ -3,7 +3,7 @@ name: claude-erp-frontend
 description: >
   Implements the Gwen React + Vite + Ant Design PWA. Use when building or changing
   LoginCard, CameraScanner, RecordTable, ApprovalCard, RecordEditPage, CompositionPage,
-  TrainingReviewPage, GroundingPage, routing, or PWA UI.
+  ChatPage, PoliciesPage, TrainingReviewPage, GroundingPage, routing, or PWA UI.
 ---
 
 # Gwen frontend PWA
@@ -25,7 +25,9 @@ Checklist: `skills/claude-erp-frontend/references/frontend-patterns.md`.
 - `TrainingReviewPage` — W15 admin queue (`/training-review`). Verify requires a different admin than the editor. Reject does not delete the row.
 - `IngestPage` (`/scan`) — CameraScanner plus live W1 trace from `GET /api/ingest/jobs/:jobId`.
 - `GatedAnalysisPage` (`/gates`) — admin shadow / distillation counters. Display only; cannot enable Weak-AI.
-- `GroundingPage` (`/grounding`) — W7 vault, W9 research, W11 Grey (admin), Jarvis reconcile (admin). Never Tally or WhatsApp send.
+- `GroundingPage` (`/grounding`) — W7 vault, W9 research, W11 Grey (admin), Jarvis reconcile (admin), admin Ledgers tab (`GET /api/ledgers`). Never Tally or WhatsApp send.
+- `ChatPage` (`/chat`) — W5 `POST /api/chat`. Not WhatsApp. Not Tally. Clerks: Tom + own invoice status.
+- `PoliciesPage` (`/policies`) — admin `contact_policies` upsert/delete. AUTO_REPLY is an explicit allowlist, not W13 promotion. Financial topics refused.
 
 ## Hard rules
 

@@ -10,6 +10,7 @@ import {
   attachGstins,
   cellAsAmount,
   detectDocumentType,
+  extractInvoiceDate,
   extractInvoiceNumber,
   field,
   findHeaderRow,
@@ -125,7 +126,7 @@ export function mapGridToExtractedInvoice(
 
   const dateCell = kvLookup(rows, /invoice\s*date|dated|^date$/i);
   const invoiceDate =
-    (typeof dateCell === 'string' ? toIsoDate(dateCell) : null) ?? extractFirstDate(blob);
+    (typeof dateCell === 'string' ? toIsoDate(dateCell) : null) ?? extractInvoiceDate(blob);
   if (!invoiceDate) throw new CpuExtractError('spreadsheet: invoice date not found');
 
   const totalCell = opts.alternateTotal
@@ -157,11 +158,6 @@ export function mapGridToExtractedInvoice(
   if (invoiceNumber) extracted.invoiceNumber = field(invoiceNumber, 0.75);
 
   return ExtractedInvoiceSchema.parse(extracted);
-}
-
-function extractFirstDate(text: string): string | null {
-  const match = /(\d{4}-\d{2}-\d{2}|\d{1,2}[./-]\d{1,2}[./-]\d{2,4})/.exec(text);
-  return match?.[1] ? toIsoDate(match[1]) : null;
 }
 
 export async function extractXlsx(

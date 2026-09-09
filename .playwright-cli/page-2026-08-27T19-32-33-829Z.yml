@@ -1,0 +1,67 @@
+- generic [ref=e41]:
+  - banner [ref=e42]:
+    - generic [ref=e43]:
+      - heading "Gwen Control" [level=4] [ref=e44]
+      - generic [ref=e45]:
+        - button "bulb Light" [ref=e569] [cursor=pointer]:
+          - img "bulb" [ref=e49]
+          - generic [ref=e52]: Light
+        - button "check-circle Telegram 8844300287" [ref=e54] [cursor=pointer]:
+          - img "check-circle" [ref=e56]
+          - generic [ref=e60]: Telegram 8844300287
+        - button "logout Sign out" [ref=e62] [cursor=pointer]:
+          - img "logout" [ref=e64]
+          - generic [ref=e67]: Sign out
+    - menu [ref=e68]:
+      - menuitem [ref=e69] [cursor=pointer]:
+        - img "table" [ref=e70]
+        - text: Ledger Records
+      - menuitem [active] [ref=e73] [cursor=pointer]:
+        - img "camera" [ref=e74]
+        - text: Ingest & Trace
+      - menuitem [ref=e77] [cursor=pointer]:
+        - img "bar-chart" [ref=e78]
+        - text: Analytics
+      - menuitem [ref=e81] [cursor=pointer]:
+        - img "edit" [ref=e82]
+        - text: Compose
+      - menuitem [ref=e85] [cursor=pointer]:
+        - img "comment" [ref=e86]
+        - text: Chat
+      - menuitem [ref=e91] [cursor=pointer]:
+        - img "database" [ref=e92]
+        - text: Grounding
+      - menuitem [ref=e95] [cursor=pointer]:
+        - img "contacts" [ref=e96]
+        - text: Policies
+      - menuitem [ref=e99] [cursor=pointer]:
+        - img "audit" [ref=e100]
+        - text: Training (W15)
+      - menuitem [ref=e103] [cursor=pointer]:
+        - img "safety-certificate" [ref=e104]
+        - text: Gates
+      - menuitem [disabled]:
+        - generic: More
+  - main [ref=e107]:
+    - generic [ref=e570]:
+      - heading "Ingest & live pipeline trace" [level=4] [ref=e572]
+      - generic [ref=e577]:
+        - heading "Upload document" [level=4] [ref=e578]
+        - text: Camera photos, multi-page PDFs, xlsx, csv, and several images at once. The original file is stored; the server picks CPU vs vision from magic bytes, not the file extension. Each file is one W1 job — a PDF is not split in the browser.
+        - generic [ref=e581]:
+          - img "upload" [ref=e583]
+          - generic [ref=e586]: Drop images, PDF, xlsx, or csv here
+        - generic [ref=e589]:
+          - generic [ref=e590]: Camera
+          - switch "Back Front" [checked] [ref=e592] [cursor=pointer]:
+            - generic [ref=e594]:
+              - generic: Back
+              - generic: Front
+        - generic [ref=e595]:
+          - button "camera Open camera" [ref=e597] [cursor=pointer]:
+            - img "camera" [ref=e599]
+            - generic [ref=e602]: Open camera
+          - button "upload Browse or drop images, PDF, xlsx, or csv" [ref=e604] [cursor=pointer]:
+            - img "upload" [ref=e606]
+            - generic [ref=e609]: Browse or drop images, PDF, xlsx, or csv
+          - button "Android capture picker (back)" [ref=e611] [cursor=pointer]

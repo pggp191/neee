@@ -4,7 +4,7 @@ import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import ExcelJS from 'exceljs';
 import { formatInr, withInvariantFallback } from '@gwen/shared';
-import { detectDocumentType, parseIndianAmount } from './cpu_fields.js';
+import { detectDocumentType, extractInvoiceDate, parseIndianAmount, toIsoDate } from './cpu_fields.js';
 import { decidePdfLane, type PdfPageInspect } from './pdf_lane.js';
 import { groupItemsIntoTableRows, mapPlainTextToExtractedInvoice } from './pdf_text.js';
 import { extractCsv, extractXlsx, looksLikeCsv, mapGridToExtractedInvoice } from './spreadsheet.js';
@@ -158,6 +158,15 @@ describe('spreadsheet CPU mapping', () => {
     assert.equal(extracted.ingestLane, 'CSV');
   });
 
+  it('parses a Tally month-name date from a csv cell', () => {
+    const csv = Buffer.from(
+      'Vendor,Sharma Logistics\nDate,27-Aug-26\nGrand Total,"1,11,160.00"\n',
+      'utf8',
+    );
+    const extracted = extractCsv(csv);
+    assert.equal(extracted.invoiceDate.value, '2026-08-27');
+  });
+
   it('detects csv from bytes, not from a file name', () => {
     assert.equal(looksLikeCsv(Buffer.from('a,b\n1,2\n3,4\n')), true);
     assert.equal(looksLikeCsv(Buffer.from('%PDF-1.7\n')), false);
@@ -198,6 +207,54 @@ describe('parseIndianAmount', () => {
   it('accepts Indian grouping', () => {
     assert.equal(parseIndianAmount('1,11,160.00'), 111160);
     assert.equal(parseIndianAmount('₹4,500.00'), 4500);
+  });
+});
+
+describe('CPU invoice dates (Tally month names)', () => {
+  it('maps 27-Aug-26 to 2026-08-27 without guessing today', () => {
+    assert.equal(toIsoDate('27-Aug-26'), '2026-08-27');
+    assert.equal(toIsoDate('27-Aug-2026'), '2026-08-27');
+    assert.equal(toIsoDate('27 Aug 2026'), '2026-08-27');
+    assert.equal(toIsoDate('27th August 2026'), '2026-08-27');
+    assert.equal(toIsoDate('Aug 27, 2026'), '2026-08-27');
+    assert.equal(toIsoDate('27 - Aug - 26'), '2026-08-27');
+    assert.equal(toIsoDate('26/08/2026'), '2026-08-26');
+    assert.equal(toIsoDate('2026-08-26'), '2026-08-26');
+  });
+
+  it('rejects a month name that is not a month, and impossible days', () => {
+    assert.equal(toIsoDate('27-Item-26'), null);
+    assert.equal(toIsoDate('32-Aug-26'), null);
+    assert.equal(toIsoDate('31-Apr-26'), null);
+  });
+
+  it('reads Tally Dated / Date labels even when glyphs split', () => {
+    assert.equal(extractInvoiceDate('Dated 27-Aug-26'), '2026-08-27');
+    assert.equal(extractInvoiceDate('Date: 27-Aug-26'), '2026-08-27');
+    assert.equal(extractInvoiceDate('Date:\n27 - Aug - 26'), '2026-08-27');
+    assert.equal(
+      extractInvoiceDate('Invoice No. 721 Dated 27-Aug-26 GSTIN: 33AABCS1234A1Z5'),
+      '2026-08-27',
+    );
+  });
+
+  it('does not treat a GSTIN prefix as a date', () => {
+    assert.equal(extractInvoiceDate('GSTIN: 27AABCS1234A1Z5\nDate: 27-Aug-26'), '2026-08-27');
+  });
+
+  it('maps a Vardhaman-style header through PDF CPU extract', () => {
+    const text = `TAX INVOICE
+Vardhaman Gift N Novelty
+GSTIN: 33AABCS1234A1Z5
+Buyer GSTIN: 29AAACR5055K1Z7
+Invoice No: 721
+Dated 27-Aug-26
+Grand Total  77,945.00
+`;
+    const extracted = mapPlainTextToExtractedInvoice(text);
+    assert.equal(extracted.invoiceDate.value, '2026-08-27');
+    assert.equal(extracted.vendorName.value, 'Vardhaman Gift N Novelty');
+    assert.equal(extracted.totalAmount.value, 77945);
   });
 });
 

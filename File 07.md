@@ -480,7 +480,7 @@ export const RecordEditPage: React.FC = () => {
 
 ### 6. App Root (`packages/frontend-pwa/src/App.tsx`)
 
-Live routes (not this sample): `/` ledger, `/scan` ingest, `/compose` W6, `/grounding` W7/W9/W11/Jarvis, `/training-review` W15, `/gates` counters, `/invoices/:id` edit + admin Reject. Reject never posts to Tally.
+Live routes (not this sample): `/` ledger, `/scan` ingest, `/compose` W6, `/chat` W5, `/grounding` W7/W9/W11/Jarvis + admin Ledgers, `/policies` W3 admin allowlist, `/training-review` W15, `/gates` counters, `/invoices/:id` edit + admin Reject. Reject never posts to Tally. Policies and Chat never send WhatsApp.
 
 TypeScript
 

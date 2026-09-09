@@ -1,0 +1,183 @@
+- generic [ref=e41]:
+  - banner [ref=e42]:
+    - generic [ref=e43]:
+      - heading "Gwen Control" [level=4] [ref=e44]
+      - generic [ref=e45]:
+        - button "bulb Dark" [ref=e47] [cursor=pointer]:
+          - img "bulb" [ref=e49]
+          - generic [ref=e52]: Dark
+        - button "check-circle Telegram 8844300287" [ref=e54] [cursor=pointer]:
+          - img "check-circle" [ref=e56]
+          - generic [ref=e60]: Telegram 8844300287
+        - button "logout Sign out" [ref=e62] [cursor=pointer]:
+          - img "logout" [ref=e64]
+          - generic [ref=e67]: Sign out
+    - menu [ref=e68]:
+      - menuitem [ref=e69] [cursor=pointer]:
+        - img "table" [ref=e70]
+        - text: Ledger Records
+      - menuitem [ref=e73] [cursor=pointer]:
+        - img "camera" [ref=e74]
+        - text: Ingest & Trace
+      - menuitem [active] [ref=e77] [cursor=pointer]:
+        - img "bar-chart" [ref=e78]
+        - text: Analytics
+      - menuitem [ref=e81] [cursor=pointer]:
+        - img "edit" [ref=e82]
+        - text: Compose
+      - menuitem [ref=e85] [cursor=pointer]:
+        - img "comment" [ref=e86]
+        - text: Chat
+      - menuitem [ref=e91] [cursor=pointer]:
+        - img "database" [ref=e92]
+        - text: Grounding
+      - menuitem [ref=e95] [cursor=pointer]:
+        - img "contacts" [ref=e96]
+        - text: Policies
+      - menuitem [ref=e99] [cursor=pointer]:
+        - img "audit" [ref=e100]
+        - text: Training (W15)
+      - menuitem [ref=e103] [cursor=pointer]:
+        - img "safety-certificate" [ref=e104]
+        - text: Gates
+      - menuitem [disabled]:
+        - generic: More
+  - main [ref=e107]:
+    - generic [ref=e318]:
+      - generic [ref=e320]:
+        - heading [level=4] [ref=e321]:
+          - img "fund" [ref=e322]
+          - text: Analytics
+        - text: Spend uses Ben's stored total_amount on approved rows. GST slabs are printed line rates, not a browser recompute. Financial year is resolveFinancialYear(invoice date), never today. UNKNOWN tax stays HITL.
+      - generic [ref=e326]:
+        - generic [ref=e330]:
+          - generic [ref=e331]: Approved spend
+          - generic [ref=e332]: ₹14,16,000.00
+        - generic [ref=e337]:
+          - generic [ref=e338]: Document volume
+          - generic [ref=e339]: "14"
+        - generic [ref=e344]:
+          - generic [ref=e345]: Approved invoices
+          - generic [ref=e346]: "12"
+        - generic [ref=e351]:
+          - generic [ref=e352]: Pending (HITL)
+          - generic [ref=e353]: "0"
+        - generic [ref=e358]:
+          - generic [ref=e359]: Approval rate
+          - generic [ref=e360]:
+            - generic [ref=e361]: "85.7"
+            - generic [ref=e362]: "%"
+        - generic [ref=e366]:
+          - generic [ref=e367]: Avg extraction confidence
+          - generic [ref=e368]: "0.77"
+      - generic [ref=e371]:
+        - generic [ref=e373]:
+          - generic [ref=e374]: Spend by Indian financial year
+          - generic [ref=e377]:
+            - generic [ref=e378]: 1 April – 31 March from the invoice date. An invoice dated 31 March is the prior FY.
+            - img "Bar chart" [ref=e379]:
+              - generic [ref=e381]:
+                - generic "FY 2026-27" [ref=e382]
+                - generic [ref=e383]: ₹14,16,000.00
+        - generic [ref=e387]:
+          - generic [ref=e388]: Monthly spend (invoice date)
+          - img "Bar chart" [ref=e392]:
+            - generic [ref=e394]:
+              - generic "2026-08" [ref=e395]
+              - generic [ref=e396]: ₹14,16,000.00
+      - generic [ref=e400]:
+        - generic [ref=e402]:
+          - generic [ref=e403]: Spend by printed GST slab
+          - generic [ref=e406]:
+            - generic [ref=e407]: Line totals grouped by the slab Stark/CPU read (0 / 5 / 12 / 18 / 28). Missing rate is not treated as 18%.
+            - img "Bar chart" [ref=e408]:
+              - generic [ref=e410]:
+                - generic "0%" [ref=e411]
+                - generic [ref=e412]: ₹0.00
+              - generic [ref=e415]:
+                - generic "5%" [ref=e416]
+                - generic [ref=e417]: ₹0.00
+              - generic [ref=e420]:
+                - generic "12%" [ref=e421]
+                - generic [ref=e422]: ₹0.00
+              - generic [ref=e425]:
+                - generic "18%" [ref=e426]
+                - generic [ref=e427]: ₹12,00,000.00
+              - generic [ref=e431]:
+                - generic "28%" [ref=e432]
+                - generic [ref=e433]: ₹0.00
+              - generic [ref=e436]:
+                - generic "Other / unread slab" [ref=e437]
+                - generic [ref=e438]: ₹0.00
+        - generic [ref=e441]:
+          - generic [ref=e442]: CGST+SGST vs IGST
+          - generic [ref=e445]:
+            - img "Bar chart" [ref=e446]:
+              - generic [ref=e448]:
+                - generic "Intra-state (CGST + SGST)" [ref=e449]
+                - generic [ref=e450]: ₹14,16,000.00
+              - generic [ref=e454]:
+                - generic "Inter-state (IGST)" [ref=e455]
+                - generic [ref=e456]: ₹0.00
+              - generic [ref=e459]:
+                - generic "UNKNOWN (HITL)" [ref=e460]
+                - generic [ref=e461]: ₹0.00
+            - generic [ref=e463]: Split is the server taxType from GSTIN state codes. The overlay never decides this.
+      - generic [ref=e465]:
+        - generic [ref=e466]: Ingestion lanes
+        - generic [ref=e470]:
+          - generic [ref=e471]:
+            - generic [ref=e472]:
+              - generic [ref=e473]: PDF TEXT
+              - generic [ref=e475]: 5 / 14
+            - progressbar [ref=e477]
+          - generic [ref=e481]:
+            - generic [ref=e482]:
+              - generic [ref=e483]: PDF SCAN
+              - generic [ref=e485]: 0 / 14
+            - progressbar [ref=e487]
+          - generic [ref=e490]:
+            - generic [ref=e491]:
+              - generic [ref=e492]: XLSX
+              - generic [ref=e494]: 3 / 14
+            - progressbar [ref=e496]
+          - generic [ref=e500]:
+            - generic [ref=e501]:
+              - generic [ref=e502]: CSV
+              - generic [ref=e504]: 4 / 14
+            - progressbar [ref=e506]
+          - generic [ref=e510]:
+            - generic [ref=e511]:
+              - generic [ref=e512]: VISION (Stark)
+              - generic [ref=e514]: 2 / 14
+            - progressbar [ref=e516]
+          - generic [ref=e520]:
+            - generic [ref=e521]:
+              - generic [ref=e522]: UNKNOWN
+              - generic [ref=e524]: 0 / 14
+            - progressbar [ref=e526]
+      - generic [ref=e530]:
+        - generic [ref=e531]: Vendor spend (Ben totals)
+        - generic [ref=e534]:
+          - generic [ref=e535]: GSTIN column is a format check of the stored value, not a tax-type decision.
+          - table [ref=e542]:
+            - rowgroup [ref=e543]:
+              - row [ref=e544]:
+                - columnheader "Vendor" [ref=e545]
+                - columnheader "Spend" [ref=e546]
+                - columnheader "Invoices" [ref=e547]
+                - columnheader "GSTIN" [ref=e548]
+                - columnheader "Avg confidence" [ref=e549]
+            - rowgroup [ref=e550]:
+              - row [ref=e551]:
+                - cell "Sharma Logistics Pvt Ltd" [ref=e552]
+                - cell "₹12,98,000.00" [ref=e553]
+                - cell "11" [ref=e554]
+                - cell "11 valid" [ref=e555]
+                - cell "0.76" [ref=e559]
+              - row [ref=e560]:
+                - cell "Sharma Logistics Pvt Ltd (reviewed)" [ref=e561]
+                - cell "₹1,18,000.00" [ref=e562]
+                - cell "1" [ref=e563]
+                - cell "1 valid" [ref=e564]
+                - cell "0.71" [ref=e568]

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Alert, Button, Card, Form, Input, Typography, message } from 'antd';
+import { Alert, App as AntdApp, Button, Card, Form, Input, Typography } from 'antd';
+import { LoginResponseSchema } from '@gwen/shared';
 import { API_BASE, setSessionToken } from '../api.js';
 
 const { Text } = Typography;
@@ -9,6 +10,7 @@ type LoginCardProps = {
 };
 
 export function LoginCard({ onLoggedIn }: LoginCardProps) {
+  const { message } = AntdApp.useApp();
   const [submitting, setSubmitting] = useState(false);
 
   const handleFinish = async (values: { email: string; password: string }) => {
@@ -22,11 +24,13 @@ export function LoginCard({ onLoggedIn }: LoginCardProps) {
           password: values.password,
         }),
       });
-      const data = (await res.json()) as { token?: string; error?: unknown };
-      if (!res.ok || !data.token) {
-        throw new Error(typeof data.error === 'string' ? data.error : 'Invalid email or password');
+      const data: unknown = await res.json().catch(() => ({}));
+      const parsed = LoginResponseSchema.safeParse(data);
+      if (!res.ok || !parsed.success) {
+        const rec = data as { error?: unknown };
+        throw new Error(typeof rec.error === 'string' ? rec.error : 'Invalid email or password');
       }
-      setSessionToken(data.token);
+      setSessionToken(parsed.data.token);
       message.success('Signed in');
       onLoggedIn();
     } catch (err) {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   inspectTelegramDispatchConfig,
+  inspectTelegramWebhookUrl,
   buildOutboxDeadLetterText,
   redactCustomerPhones,
   formatTelegramFetchCause,
@@ -32,6 +33,35 @@ describe('inspectTelegramDispatchConfig', () => {
 
   it('accepts a BotFather token and numeric chat id', () => {
     const result = inspectTelegramDispatchConfig('123456789:AAHplaceholderSecretValue12', '9286655052');
+    assert.equal(result.ok, true);
+  });
+
+  it('strips wrapping quotes before the BotFather shape check', () => {
+    const result = inspectTelegramDispatchConfig(
+      '"123456789:AAHplaceholderSecretValue12"',
+      '9286655052',
+    );
+    assert.equal(result.ok, true);
+  });
+});
+
+describe('inspectTelegramWebhookUrl', () => {
+  it('refuses the File 01 placeholder host', () => {
+    const result = inspectTelegramWebhookUrl('https://your-tunnel-domain.com/webhooks/telegram');
+    assert.equal(result.ok, false);
+    if (!result.ok) assert.match(result.reason, /placeholder/);
+  });
+
+  it('requires https and the /webhooks/telegram path', () => {
+    assert.equal(
+      inspectTelegramWebhookUrl('http://gwen-hitl.trycloudflare.com/webhooks/telegram').ok,
+      false,
+    );
+    assert.equal(inspectTelegramWebhookUrl('https://gwen-hitl.trycloudflare.com/api').ok, false);
+  });
+
+  it('accepts a non-placeholder https webhook path', () => {
+    const result = inspectTelegramWebhookUrl('https://gwen-hitl.trycloudflare.com/webhooks/telegram');
     assert.equal(result.ok, true);
   });
 });

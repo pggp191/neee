@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Button, Space, Tag, message } from 'antd';
+import { Button, Space, Tag, App as AntdApp } from 'antd';
 import { formatInr } from '@gwen/shared';
 import { API_BASE, authHeaders, sessionRole, type LedgerInvoice } from '../api.js';
 import { LedgerTable } from './LedgerTable.js';
@@ -33,6 +33,7 @@ export function RecordTable({
 }: RecordTableProps) {
   const [syncing, setSyncing] = useState(false);
   const isAdmin = sessionRole() === 'admin';
+  const { message } = AntdApp.useApp();
 
   const approved = useMemo(
     () => invoices.filter((row) => row.status === 'approved'),

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   BrowserRouter,
   Navigate,
@@ -10,11 +10,15 @@ import {
   useOutletContext,
   useSearchParams,
 } from 'react-router-dom';
-import { Alert, Button, ConfigProvider, Form, Input, Layout, Menu, Modal, Space, Typography, message, theme } from 'antd';
+import { Alert, Button, ConfigProvider, Form, Input, Layout, Menu, Modal, Space, Typography, App as AntdApp, theme } from 'antd';
 import {
   AuditOutlined,
+  BarChartOutlined,
+  BulbOutlined,
   CameraOutlined,
   CheckCircleOutlined,
+  CommentOutlined,
+  ContactsOutlined,
   DatabaseOutlined,
   EditOutlined,
   LogoutOutlined,
@@ -24,10 +28,13 @@ import {
 } from '@ant-design/icons';
 import { LoginCard } from './components/LoginCard.js';
 import { RecordTable, type LedgerInvoice } from './components/RecordTable.js';
+import { AnalyticsPage } from './pages/AnalyticsPage.js';
 import { CompositionPage } from './pages/CompositionPage.js';
+import { ChatPage } from './pages/ChatPage.js';
 import { GatedAnalysisPage } from './pages/GatedAnalysisPage.js';
 import { GroundingPage } from './pages/GroundingPage.js';
 import { IngestPage } from './pages/IngestPage.js';
+import { PoliciesPage } from './pages/PoliciesPage.js';
 import { RecordEditPage } from './pages/RecordEditPage.js';
 import { TrainingReviewPage } from './pages/TrainingReviewPage.js';
 import {
@@ -41,12 +48,24 @@ import {
   sessionRole,
   setSessionToken,
 } from './api.js';
+import { PWA_PATHS, pageTitle, selectedMenuKey, stripSearchParam } from './pwa_routes.js';
 import type { SessionMe } from '@gwen/shared';
 
 const { Header, Content } = Layout;
 const { Title } = Typography;
 
-type ShellContext = {
+const THEME_STORAGE_KEY = 'gwen.pwa.theme';
+type ThemeMode = 'light' | 'dark';
+
+function readStoredTheme(): ThemeMode {
+  try {
+    return localStorage.getItem(THEME_STORAGE_KEY) === 'dark' ? 'dark' : 'light';
+  } catch {
+    return 'light';
+  }
+}
+
+export type ShellContext = {
   invoices: LedgerInvoice[];
   invoiceTotal: number;
   page: number;
@@ -59,16 +78,13 @@ type ShellContext = {
   onLedgerPageChange: (nextPage: number, nextSize: number) => void;
 };
 
-function selectedMenuKey(pathname: string): string {
-  if (pathname.startsWith('/scan')) return '/scan';
-  if (pathname.startsWith('/compose')) return '/compose';
-  if (pathname.startsWith('/grounding')) return '/grounding';
-  if (pathname.startsWith('/training-review')) return '/training-review';
-  if (pathname.startsWith('/gates')) return '/gates';
-  return '/';
-}
-
-function AuthShell() {
+function AuthShell({
+  themeMode,
+  onToggleTheme,
+}: {
+  themeMode: ThemeMode;
+  onToggleTheme: () => void;
+}) {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -85,6 +101,7 @@ function AuthShell() {
     if (fromUrl) setSessionToken(fromUrl);
     return Boolean(getSessionToken());
   });
+  const { message } = AntdApp.useApp();
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkForm] = Form.useForm<{ telegramUserId: string }>();
   const [me, setMe] = useState<SessionMe | null>(null);
@@ -94,6 +111,8 @@ function AuthShell() {
     () => sessionStorage.getItem('gwen.dismissTelegramTokenWarn') === '1',
   );
   const role = sessionRole();
+  const { token } = theme.useToken();
+  const isDark = themeMode === 'dark';
 
   const fetchInvoices = async (
     nextPage = page,
@@ -141,13 +160,26 @@ function AuthShell() {
   };
 
   useEffect(() => {
-    const token = searchParams.get('token');
-    if (token) {
-      setSessionToken(token);
+    document.title = pageTitle(location.pathname);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    const raw = searchParams.get('token');
+    if (raw) {
+      setSessionToken(raw);
       setHasSession(true);
+      navigate(
+        {
+          pathname: location.pathname,
+          search: stripSearchParam(location.search, 'token'),
+          hash: location.hash,
+        },
+        { replace: true },
+      );
+      return;
     }
     void fetchInvoices();
-  }, [searchParams]);
+  }, [searchParams, location.pathname, location.search, location.hash, navigate]);
 
   useEffect(() => {
     if (!hasSession) {
@@ -190,10 +222,13 @@ function AuthShell() {
     () => [
       { key: '/', icon: <TableOutlined />, label: 'Ledger Records' },
       { key: '/scan', icon: <CameraOutlined />, label: 'Ingest & Trace' },
+      { key: '/analytics', icon: <BarChartOutlined />, label: 'Analytics' },
       { key: '/compose', icon: <EditOutlined />, label: 'Compose' },
+      { key: '/chat', icon: <CommentOutlined />, label: 'Chat' },
       { key: '/grounding', icon: <DatabaseOutlined />, label: 'Grounding' },
       ...(role === 'admin'
         ? [
+            { key: '/policies', icon: <ContactsOutlined />, label: 'Policies' },
             { key: '/training-review', icon: <AuditOutlined />, label: 'Training (W15)' },
             { key: '/gates', icon: <SafetyCertificateOutlined />, label: 'Gates' },
           ]
@@ -227,13 +262,14 @@ function AuthShell() {
   };
 
   return (
-    <Layout style={{ minHeight: '100vh' }}>
+    <Layout style={{ minHeight: '100vh', background: token.colorBgLayout }}>
       <Header
         style={{
           height: 'auto',
           lineHeight: 'normal',
           padding: '8px 16px 0',
-          background: '#001529',
+          background: isDark ? '#001529' : token.colorBgContainer,
+          borderBottom: isDark ? undefined : `1px solid ${token.colorBorderSecondary}`,
         }}
       >
         <div
@@ -245,10 +281,13 @@ function AuthShell() {
             flexWrap: 'wrap',
           }}
         >
-          <Title level={4} style={{ color: '#fff', margin: 0, whiteSpace: 'nowrap' }}>
+          <Title level={4} style={{ color: isDark ? '#fff' : token.colorText, margin: 0, whiteSpace: 'nowrap' }}>
             Gwen Control
           </Title>
           <Space wrap>
+            <Button icon={<BulbOutlined />} onClick={onToggleTheme}>
+              {isDark ? 'Light' : 'Dark'}
+            </Button>
             <Button
               icon={me?.telegramUserId ? <CheckCircleOutlined /> : undefined}
               onClick={() => {
@@ -274,7 +313,7 @@ function AuthShell() {
           </Space>
         </div>
         <Menu
-          theme="dark"
+          theme={isDark ? 'dark' : 'light'}
           mode="horizontal"
           selectedKeys={[selectedMenuKey(location.pathname)]}
           onClick={(e) => navigate(e.key)}
@@ -287,7 +326,7 @@ function AuthShell() {
           items={menuItems}
         />
       </Header>
-      <Content style={{ padding: 16 }}>
+      <Content id="gwen-main" role="main" style={{ padding: 16 }}>
         {telegramDispatchReady === false && !hideTelegramWarn ? (
           <Alert
             type="warning"
@@ -335,6 +374,20 @@ function AuthShell() {
   );
 }
 
+function AdminOnly({ children }: { children: ReactNode }) {
+  if (sessionRole() !== 'admin') {
+    return (
+      <Alert
+        type="error"
+        showIcon
+        message="Admin only"
+        description="Menu hiding is not authorization. Fastify still 403s these APIs for clerks."
+      />
+    );
+  }
+  return children;
+}
+
 function LedgerPage() {
   const navigate = useNavigate();
   const { invoices, invoiceTotal, page, pageSize, pagedByServer, hasMore, loading, listError, refresh, onLedgerPageChange } =
@@ -369,27 +422,45 @@ function GroundingRoute() {
 }
 
 export default function App() {
+  const [themeMode, setThemeMode] = useState<ThemeMode>(readStoredTheme);
+  const toggleTheme = () => {
+    setThemeMode((prev) => {
+      const next: ThemeMode = prev === 'dark' ? 'light' : 'dark';
+      try {
+        localStorage.setItem(THEME_STORAGE_KEY, next);
+      } catch {
+        /* private mode */
+      }
+      return next;
+    });
+  };
+
   return (
     <ConfigProvider
       theme={{
-        algorithm: theme.defaultAlgorithm,
+        algorithm: themeMode === 'dark' ? theme.darkAlgorithm : theme.defaultAlgorithm,
         token: { colorPrimary: '#1677ff' },
       }}
     >
-      <BrowserRouter>
-        <Routes>
-          <Route element={<AuthShell />}>
-            <Route path="/" element={<LedgerPage />} />
-            <Route path="/scan" element={<IngestPage />} />
-            <Route path="/compose" element={<ComposePage />} />
-            <Route path="/grounding" element={<GroundingRoute />} />
-            <Route path="/training-review" element={<TrainingReviewPage />} />
-            <Route path="/gates" element={<GatedAnalysisPage />} />
-            <Route path="/invoices/:id" element={<RecordEditPage />} />
-          </Route>
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </BrowserRouter>
+      <AntdApp>
+        <BrowserRouter>
+          <Routes>
+            <Route element={<AuthShell themeMode={themeMode} onToggleTheme={toggleTheme} />}>
+              <Route path={PWA_PATHS.ledger} element={<LedgerPage />} />
+              <Route path={PWA_PATHS.scan} element={<IngestPage />} />
+              <Route path={PWA_PATHS.analytics} element={<AnalyticsPage />} />
+              <Route path={PWA_PATHS.compose} element={<ComposePage />} />
+              <Route path={PWA_PATHS.chat} element={<ChatPage />} />
+              <Route path={PWA_PATHS.grounding} element={<GroundingRoute />} />
+              <Route path={PWA_PATHS.policies} element={<AdminOnly><PoliciesPage /></AdminOnly>} />
+              <Route path={PWA_PATHS.trainingReview} element={<AdminOnly><TrainingReviewPage /></AdminOnly>} />
+              <Route path={PWA_PATHS.gates} element={<AdminOnly><GatedAnalysisPage /></AdminOnly>} />
+              <Route path="/invoices/:id" element={<RecordEditPage />} />
+            </Route>
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </BrowserRouter>
+      </AntdApp>
     </ConfigProvider>
   );
 }

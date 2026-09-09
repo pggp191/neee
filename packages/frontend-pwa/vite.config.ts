@@ -28,7 +28,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        navigateFallbackDenylist: [/^\/api\//],
+        navigateFallbackDenylist: [/^\/api\//, /^\/health/, /^\/media\//],
         runtimeCaching: [],
       },
     }),
@@ -41,6 +41,7 @@ export default defineConfig({
   },
   preview: {
     port: 4173,
+    strictPort: true,
     host: '127.0.0.1',
     proxy: apiProxy,
   },

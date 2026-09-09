@@ -35,6 +35,12 @@ Treat `baileys_auth_info/` as a secret. Do not re-add whatsapp-web.js.
 - Group: key on group id; never AUTO_REPLY financial content.
 - Weak-AI fast path produces a **route**, not an answer, and never around policy (`gwen-grounding`).
 
+## Admin allowlist HTTP
+
+`GET`/`POST /api/policies` and `POST /api/policies/:id/delete` are `requireRole('admin')`.
+PWA `/policies`. Writing `AUTO_REPLY` is an explicit allowlist, not W13 trust-score promotion.
+`decideContactPolicyWrite()` refuses financial topics. Unknown numbers stay HITL or drop.
+
 ## Forbidden
 
 Mass messaging, scraping, implicit AUTO_REPLY, sending a balance because a classifier was

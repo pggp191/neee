@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Card, Form, Input, Radio, Select, Space, Typography, Empty, message } from 'antd';
+import { Alert, App as AntdApp, Button, Card, Form, Input, Radio, Select, Space, Typography, Empty } from 'antd';
 import { formatInr, type CompositionResult, type LanguageMode } from '@gwen/shared';
 import type { LedgerInvoice } from '../components/RecordTable.js';
 import { API_BASE, authHeaders, fetchInvoiceList } from '../api.js';
@@ -13,6 +13,7 @@ interface CompositionPageProps {
 }
 
 export function CompositionPage({ invoices, loading, listError }: CompositionPageProps) {
+  const { message } = AntdApp.useApp();
   const [form] = Form.useForm<{ invoiceId?: string; brief: string; locale: LanguageMode }>();
   const selectedId = Form.useWatch('invoiceId', form);
   const [catalog, setCatalog] = useState<LedgerInvoice[]>(invoices);

@@ -12,6 +12,7 @@ export * from './schemas/auth.js';
 export * from './schemas/ingest_job.js';
 export * from './schemas/gates.js';
 export * from './schemas/composition.js';
+export * from './schemas/stacy.js';
 export * from './schemas/chat.js';
 export * from './schemas/list.js';
 export * from './utils/currency.js';
