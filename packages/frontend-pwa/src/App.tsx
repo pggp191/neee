@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   BrowserRouter,
   Navigate,
@@ -26,6 +26,7 @@ import {
   SafetyCertificateOutlined,
   TableOutlined,
 } from '@ant-design/icons';
+import { AdminGate } from './components/AdminGate.js';
 import { LoginCard } from './components/LoginCard.js';
 import { RecordTable, type LedgerInvoice } from './components/RecordTable.js';
 import { AnalyticsPage } from './pages/AnalyticsPage.js';
@@ -48,7 +49,7 @@ import {
   sessionRole,
   setSessionToken,
 } from './api.js';
-import { PWA_PATHS, pageTitle, selectedMenuKey, stripSearchParam } from './pwa_routes.js';
+import { PWA_PATHS, PWA_ROUTES, getRouteTitle, selectedMenuKey, stripSearchParam } from './pwa_routes.js';
 import type { SessionMe } from '@gwen/shared';
 
 const { Header, Content } = Layout;
@@ -98,7 +99,10 @@ function AuthShell({
   const [listError, setListError] = useState<string | null>(null);
   const [hasSession, setHasSession] = useState(() => {
     const fromUrl = new URLSearchParams(window.location.search).get('token');
-    if (fromUrl) setSessionToken(fromUrl);
+    if (fromUrl) {
+      setSessionToken(fromUrl);
+      stripSearchParam('token');
+    }
     return Boolean(getSessionToken());
   });
   const { message } = AntdApp.useApp();
@@ -160,18 +164,22 @@ function AuthShell({
   };
 
   useEffect(() => {
-    document.title = pageTitle(location.pathname);
-  }, [location.pathname]);
+    document.title = hasSession ? getRouteTitle(location.pathname) : 'Sign in — Gwen ERP';
+  }, [hasSession, location.pathname]);
 
   useEffect(() => {
     const raw = searchParams.get('token');
     if (raw) {
       setSessionToken(raw);
       setHasSession(true);
+      stripSearchParam('token');
+      const next = new URLSearchParams(searchParams);
+      next.delete('token');
+      const search = next.toString();
       navigate(
         {
           pathname: location.pathname,
-          search: stripSearchParam(location.search, 'token'),
+          search: search ? `?${search}` : '',
           hash: location.hash,
         },
         { replace: true },
@@ -219,21 +227,31 @@ function AuthShell({
   };
 
   const menuItems = useMemo(
-    () => [
-      { key: '/', icon: <TableOutlined />, label: 'Ledger Records' },
-      { key: '/scan', icon: <CameraOutlined />, label: 'Ingest & Trace' },
-      { key: '/analytics', icon: <BarChartOutlined />, label: 'Analytics' },
-      { key: '/compose', icon: <EditOutlined />, label: 'Compose' },
-      { key: '/chat', icon: <CommentOutlined />, label: 'Chat' },
-      { key: '/grounding', icon: <DatabaseOutlined />, label: 'Grounding' },
-      ...(role === 'admin'
-        ? [
-            { key: '/policies', icon: <ContactsOutlined />, label: 'Policies' },
-            { key: '/training-review', icon: <AuditOutlined />, label: 'Training (W15)' },
-            { key: '/gates', icon: <SafetyCertificateOutlined />, label: 'Gates' },
-          ]
-        : []),
-    ],
+    () =>
+      PWA_ROUTES.filter((row) => row.inMenu && (!row.adminOnly || role === 'admin')).map((row) => ({
+        key: row.path,
+        icon:
+          row.path === '/' ? (
+            <TableOutlined />
+          ) : row.path === '/scan' ? (
+            <CameraOutlined />
+          ) : row.path === '/analytics' ? (
+            <BarChartOutlined />
+          ) : row.path === '/compose' ? (
+            <EditOutlined />
+          ) : row.path === '/chat' ? (
+            <CommentOutlined />
+          ) : row.path === '/grounding' ? (
+            <DatabaseOutlined />
+          ) : row.path === '/policies' ? (
+            <ContactsOutlined />
+          ) : row.path === '/training-review' ? (
+            <AuditOutlined />
+          ) : (
+            <SafetyCertificateOutlined />
+          ),
+        label: row.label,
+      })),
     [role],
   );
 
@@ -374,20 +392,6 @@ function AuthShell({
   );
 }
 
-function AdminOnly({ children }: { children: ReactNode }) {
-  if (sessionRole() !== 'admin') {
-    return (
-      <Alert
-        type="error"
-        showIcon
-        message="Admin only"
-        description="Menu hiding is not authorization. Fastify still 403s these APIs for clerks."
-      />
-    );
-  }
-  return children;
-}
-
 function LedgerPage() {
   const navigate = useNavigate();
   const { invoices, invoiceTotal, page, pageSize, pagedByServer, hasMore, loading, listError, refresh, onLedgerPageChange } =
@@ -452,12 +456,12 @@ export default function App() {
               <Route path={PWA_PATHS.compose} element={<ComposePage />} />
               <Route path={PWA_PATHS.chat} element={<ChatPage />} />
               <Route path={PWA_PATHS.grounding} element={<GroundingRoute />} />
-              <Route path={PWA_PATHS.policies} element={<AdminOnly><PoliciesPage /></AdminOnly>} />
-              <Route path={PWA_PATHS.trainingReview} element={<AdminOnly><TrainingReviewPage /></AdminOnly>} />
-              <Route path={PWA_PATHS.gates} element={<AdminOnly><GatedAnalysisPage /></AdminOnly>} />
-              <Route path="/invoices/:id" element={<RecordEditPage />} />
+              <Route path={PWA_PATHS.policies} element={<AdminGate><PoliciesPage /></AdminGate>} />
+              <Route path={PWA_PATHS.trainingReview} element={<AdminGate><TrainingReviewPage /></AdminGate>} />
+              <Route path={PWA_PATHS.gates} element={<AdminGate><GatedAnalysisPage /></AdminGate>} />
+              <Route path={PWA_PATHS.invoice} element={<RecordEditPage />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
             </Route>
-            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </BrowserRouter>
       </AntdApp>

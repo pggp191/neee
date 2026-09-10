@@ -10,6 +10,7 @@ import { verifyTelegramActor } from '../middleware/rbac.js';
 import { enqueueGwenJob } from '../queue/model_affinity.js';
 import { answerCallbackQuery, editTelegramMessage, telegramBotToken } from '../telegram/bot_api.js';
 import { prepareInvoiceApproval } from '../invoices/approve_gate.js';
+import { afterInvoiceApproved } from '../memory/after_approve.js';
 
 type TelegramUpdate = {
   callback_query?: {
@@ -45,7 +46,45 @@ export async function telegramWebhookRoutes(fastify: FastifyInstance) {
       if (!actor) return;
 
       if (actor.role !== 'admin') {
-        await answerCallbackQuery(callback.id, 'Only an admin can approve or reject.');
+        await answerCallbackQuery(callback.id, 'Only an admin can approve, reject, or dispatch WhatsApp.');
+        return reply.send({ ok: true });
+      }
+
+      if (action === 'WA_SEND' || action === 'WA_DISCARD') {
+        const { applyWaHitlCallback } = await import('../telegram/wa_hitl.js');
+        const result = await applyWaHitlCallback({
+          actionId: targetId,
+          action,
+          actorUserId: actor.userId,
+        });
+        await answerCallbackQuery(callback.id, result.message);
+        if (chatId && messageId && result.editText) {
+          await editTelegramMessage({
+            chat_id: chatId,
+            message_id: messageId,
+            text: result.editText,
+            parse_mode: 'Markdown',
+          });
+        }
+        return reply.send({ ok: true });
+      }
+
+      if (action === 'W13Y' || action === 'W13N') {
+        const { applyTrustPromoteCallback } = await import('../memory/trust_apply.js');
+        const result = await applyTrustPromoteCallback({
+          policyId: targetId,
+          accept: action === 'W13Y',
+          actorUserId: actor.userId,
+        });
+        await answerCallbackQuery(callback.id, result.message);
+        if (chatId && messageId) {
+          await editTelegramMessage({
+            chat_id: chatId,
+            message_id: messageId,
+            text: result.editText,
+            parse_mode: 'Markdown',
+          });
+        }
         return reply.send({ ok: true });
       }
 
@@ -144,6 +183,16 @@ export async function telegramWebhookRoutes(fastify: FastifyInstance) {
           message_id: messageId,
           text: confirmation,
           parse_mode: 'Markdown',
+        });
+      }
+
+      if (action === 'APPROVE') {
+        await afterInvoiceApproved({
+          invoiceId: targetId,
+          imagePath: pending.imagePath,
+          vendorName: pending.vendorName ?? pending.extractedData.vendorName.value,
+          extracted: pending.extractedData,
+          diffs: {},
         });
       }
       return reply.send({ ok: true });

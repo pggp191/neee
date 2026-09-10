@@ -4,9 +4,12 @@ import {
   AgentTaskSchema,
   ChatRequestSchema,
   ChatResponseSchema,
+  LibraryAskResultSchema,
   MAX_DELEGATION_HOPS,
   formatInr,
+  hasUntrustedBookWrap,
   missingInvariantTokens,
+  inventedInvariantTokens,
   nextDelegation,
   vaultPass2RowCount,
   type AgentTask,
@@ -16,14 +19,17 @@ import {
   type ChatProgressEvent,
   type ChatResponse,
   type LanguageMode,
+  type LibraryAskResult,
   type MagicLinkJwtPayload,
   type SpecialistAgent,
   type VaultQuery,
   type VaultResult,
 } from '@gwen/shared';
 import { FerbLanguageAgent } from './ferb_lang.js';
+import { PhinWriterAgent } from './phin_writer.js';
 import { db } from '../db/client.js';
 import { auditLogs } from '../db/schema.js';
+import { queryWantsLibrary, queryWantsLiveQuote } from '../library/intent.js';
 import { beginAgentTrace, recordHop, setActiveTraceStatus } from '../observability/tracer.js';
 import { sendDirectTelegramAlert } from '../telegram/bot_api.js';
 import { stripThinkBlocks } from '../utils/ollama.js';
@@ -106,6 +112,22 @@ export function planChatHops(
   role: 'admin' | 'clerk',
 ): { hops: PlannedHop[]; truncated: boolean; primary: ChatIntent } {
   const classified = classifyChatIntent(query);
+  const wantsLibrary = queryWantsLibrary(query);
+  if (wantsLibrary && role === 'clerk') {
+    return { hops: [], truncated: false, primary: 'compound' };
+  }
+  if (wantsLibrary) {
+    const hops: PlannedHop[] = [];
+    if (queryWantsLiveQuote(query) || classified === 'tom') {
+      hops.push({ agent: 'tom', action: 'research' });
+    }
+    hops.push({ agent: 'phin', action: 'library_compose' });
+    return {
+      hops,
+      truncated: false,
+      primary: hops.length > 1 ? 'compound' : 'phin',
+    };
+  }
   const wantsTom =
     classified === 'tom' || /\b(market (rate|price)|web (price|rate))\b/i.test(query);
   let wantsGrey =
@@ -189,7 +211,9 @@ export function planChatHops(
             ? 'jarvis'
             : hops[0]?.agent === 'tom'
               ? 'tom'
-              : 'ben';
+              : hops[0]?.agent === 'phin'
+                ? 'phin'
+                : 'ben';
 
   return { hops, truncated, primary };
 }
@@ -399,6 +423,7 @@ type HopBag = {
   generatedQuery?: ChatResponse['generatedQuery'];
   reconcile?: ChatResponse['reconcile'];
   vault?: ChatResponse['vault'];
+  library?: LibraryAskResult;
 };
 
 async function runOneSpecialist(params: {
@@ -444,6 +469,47 @@ async function runOneSpecialist(params: {
         : 'No invoice/ledger difference above ₹0.50. Jarvis was not asked to invent a story.',
     );
     return { ok: true, bag: { ...bag, reconcile: outcome.result, answer } };
+  }
+
+  if (hop.agent === 'phin') {
+    const bookWrap = bag.library?.wrapped ?? '';
+    const webWrap = bag.research?.wrapped ?? '';
+    const source = `${bookWrap}\n${webWrap}`;
+    if (!bookWrap) {
+      return { ok: false, status: 422, error: 'Phin library compose needs retrieved book wraps' };
+    }
+    const phinPass = await GwenOrchestrator.executeWithVerification({
+      name: 'phin',
+      action: 'library_compose',
+      input: { query, bookWrap, webWrap },
+      execute: (input, feedback) =>
+        PhinWriterAgent.composeFromLibrary({
+          query: input.query,
+          bookWrap: input.bookWrap,
+          webWrap: input.webWrap,
+          feedback,
+        }),
+      validate: (output) => {
+        const invented = inventedInvariantTokens(source, output);
+        return invented.length
+          ? { valid: false, reason: `LIBRARY_INVENTED: ${invented.slice(0, 8).join(', ')}` }
+          : { valid: true };
+      },
+    });
+    if (!phinPass.success || !phinPass.data) {
+      return { ok: false, status: 422, error: phinPass.error ?? 'Phin failed Pass 2' };
+    }
+    const answer = stripThinkBlocks(phinPass.data);
+    return {
+      ok: true,
+      bag: {
+        ...bag,
+        answer,
+        library: bag.library
+          ? { ...bag.library, answer, research: bag.research, opinion: true as const }
+          : bag.library,
+      },
+    };
   }
 
   if (hop.agent === 'ben') {
@@ -551,6 +617,9 @@ export async function runW5Chat(
           error: 'Clerks may only query INVOICE_STATUS for their own documents',
         };
       }
+      if (queryWantsLibrary(parsed.data.query)) {
+        return { ok: false as const, status: 403, error: 'Library (Bookworm) asks are admin-only' };
+      }
       return { ok: false as const, status: 400, error: 'No legal specialist hop for this query' };
     }
 
@@ -559,6 +628,37 @@ export async function runW5Chat(
     let hopsUsed = 0;
     let bag: HopBag = { answer: '' };
     let lastAgent: SpecialistAgent = plan.hops[0].agent;
+
+    if (queryWantsLibrary(parsed.data.query) && actor.role === 'admin') {
+      const { retrieveLibraryHits } = await import('../library/w17.js');
+      try {
+        const retrieved = await retrieveLibraryHits(
+          parsed.data.query,
+          parsed.data.libraryDocumentId,
+        );
+        if (retrieved.hits.length === 0 || !hasUntrustedBookWrap(retrieved.wrapped)) {
+          return {
+            ok: false as const,
+            status: 422,
+            error: 'No matching library passages (cosine >= 0.35)',
+          };
+        }
+        bag.library = LibraryAskResultSchema.parse({
+          query: parsed.data.query,
+          documentId: parsed.data.libraryDocumentId ?? retrieved.hits[0]?.documentId ?? null,
+          hits: retrieved.hits,
+          wrapped: retrieved.wrapped,
+          answer: retrieved.wrapped,
+          opinion: true,
+        });
+      } catch (err) {
+        return {
+          ok: false as const,
+          status: 503,
+          error: err instanceof Error ? err.message : 'Library retrieve failed',
+        };
+      }
+    }
 
     for (const hop of plan.hops) {
       if (!task) {
@@ -617,6 +717,7 @@ export async function runW5Chat(
         generatedQuery: bag.generatedQuery,
         reconcile: bag.reconcile,
         vault: bag.vault,
+        library: bag.library,
       }),
     };
   });

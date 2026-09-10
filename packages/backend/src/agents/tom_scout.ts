@@ -1,4 +1,3 @@
-import { lookup } from 'node:dns/promises';
 import { and, eq, sql } from 'drizzle-orm';
 import {
   WebFetchResultSchema,
@@ -10,105 +9,20 @@ import {
 import { env } from '../config/env.js';
 import { db } from '../db/client.js';
 import { webFetchCache } from '../db/schema.js';
+import { closeTomChrome, renderWithChrome, resolveChromeExecutable } from './tom_chrome.js';
+import { extractReadable, pageNeedsJavascript } from './tom_extract.js';
+import { assertTomSafeUrl } from './tom_ssrf.js';
+
+export { assertTomSafeUrl } from './tom_ssrf.js';
+export { closeTomChrome };
 
 const lastHostHit = new Map<string, number>();
-
-function ipv4ToInt(ip: string): number | null {
-  const parts = ip.split('.');
-  if (parts.length !== 4) return null;
-  const nums = parts.map(Number);
-  if (nums.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;
-  return (((nums[0] << 24) >>> 0) + (nums[1] << 16) + (nums[2] << 8) + nums[3]) >>> 0;
-}
-
-function isBlockedIpv4(ip: string): boolean {
-  const n = ipv4ToInt(ip);
-  if (n === null) return true;
-  const inRange = (start: string, prefix: number) => {
-    const base = ipv4ToInt(start);
-    if (base === null) return true;
-    const mask = prefix === 0 ? 0 : (~0 << (32 - prefix)) >>> 0;
-    return (n & mask) === (base & mask);
-  };
-  return (
-    inRange('0.0.0.0', 8) ||
-    inRange('127.0.0.0', 8) ||
-    inRange('10.0.0.0', 8) ||
-    inRange('172.16.0.0', 12) ||
-    inRange('192.168.0.0', 16) ||
-    inRange('169.254.0.0', 16) ||
-    inRange('100.64.0.0', 10) ||
-    inRange('198.18.0.0', 15) ||
-    inRange('224.0.0.0', 4) ||
-    inRange('240.0.0.0', 4) ||
-    ip === '255.255.255.255'
-  );
-}
-
-function isBlockedAddress(address: string, family: number): boolean {
-  if (family === 4) return isBlockedIpv4(address);
-  const addr = address.toLowerCase();
-  const mapped = addr.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-  if (mapped) return isBlockedIpv4(mapped[1]);
-  if (addr === '::1' || addr === '::') return true;
-  if (addr.startsWith('fc') || addr.startsWith('fd') || addr.startsWith('fe80') || addr.startsWith('ff')) {
-    return true;
-  }
-  return false;
-}
-
-export async function assertTomSafeUrl(raw: string): Promise<URL> {
-  let url: URL;
-  try {
-    url = new URL(raw);
-  } catch {
-    throw new Error('Invalid URL');
-  }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    throw new Error('Only http(s) URLs are allowed');
-  }
-  const host = url.hostname.toLowerCase();
-  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')) {
-    throw new Error('Loopback host is not allowed');
-  }
-  if (ipv4ToInt(host) !== null && isBlockedIpv4(host)) {
-    throw new Error('Private IP is not allowed');
-  }
-  if (host.includes(':')) {
-    const v6 = host.replace(/^\[/, '').replace(/\]$/, '');
-    if (isBlockedAddress(v6, 6)) {
-      throw new Error('IPv6 unique-local / loopback is not allowed');
-    }
-  }
-  const resolved = await lookup(host, { all: true, verbatim: true });
-  if (resolved.length === 0) {
-    throw new Error('Host did not resolve');
-  }
-  for (const rec of resolved) {
-    if (isBlockedAddress(rec.address, rec.family)) {
-      throw new Error('Resolved address is private');
-    }
-  }
-  return url;
-}
 
 async function throttle(host: string): Promise<void> {
   const last = lastHostHit.get(host) ?? 0;
   const wait = env.TOM_MIN_REQUEST_INTERVAL_MS - (Date.now() - last);
   if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
   lastHostHit.set(host, Date.now());
-}
-
-function htmlToText(html: string): { title: string | null; text: string } {
-  const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-  const title = titleMatch ? titleMatch[1].replace(/\s+/g, ' ').trim() : null;
-  const stripped = html
-    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
-    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return { title, text: stripped };
 }
 
 async function fetchFollowingRedirects(start: URL): Promise<{ finalUrl: URL; body: string }> {
@@ -188,8 +102,29 @@ export class TomScoutAgent {
     }
 
     const start = await assertTomSafeUrl(url);
-    const { finalUrl, body } = await fetchFollowingRedirects(start);
-    const { title, text } = htmlToText(body);
+    const { finalUrl: fetchFinal, body } = await fetchFollowingRedirects(start);
+    let finalUrl = fetchFinal;
+    let { title, text } = extractReadable(body, fetchFinal.href);
+
+    const chromePath = resolveChromeExecutable(env.TOM_CHROME_PATH);
+    if (chromePath && pageNeedsJavascript(body, text, env.TOM_JS_MIN_CHARS)) {
+      try {
+        await throttle(start.hostname);
+        const rendered = await renderWithChrome(start.href);
+        if (rendered) {
+          await assertTomSafeUrl(rendered.finalUrl);
+          const readable = extractReadable(rendered.html, rendered.finalUrl);
+          if (readable.text.length >= text.length) {
+            title = readable.title ?? title;
+            text = readable.text;
+            finalUrl = new URL(rendered.finalUrl);
+          }
+        }
+      } catch {
+        // Keep the fetch extract. Chrome is an upgrade for JS shells, not a second source of truth.
+      }
+    }
+
     const truncated = text.length > env.TOM_MAX_CONTENT_CHARS;
     const content = truncated ? text.slice(0, env.TOM_MAX_CONTENT_CHARS) : text;
     const fetchedAt = new Date();

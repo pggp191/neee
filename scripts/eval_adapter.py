@@ -9,10 +9,13 @@ No adapter reaches production until it clears every threshold here.
 Comparison is exact and done in Python. An LLM is never used as a judge.
 
 Usage:
+    python scripts/eval_adapter.py --check --golden ./scripts/fixtures/golden_set.example.jsonl
     python scripts/eval_adapter.py --model gwen-stark:v2 --golden ./data/golden_set.jsonl
     python scripts/eval_adapter.py --model gwen-stark:v2 --baseline qwen2.5vl:7b
 
-Exit code 0 = promotable. Non-zero = rejected.
+--check validates JSONL shape without calling Ollama. Fixtures are allowed.
+A promotion run refuses fixture rows and count < GOLDEN_SET_MIN_SAMPLES (default 50)
+BEFORE any generate. Exit code 0 = promotable. Non-zero = rejected.
 """
 
 from __future__ import annotations
@@ -40,6 +43,8 @@ THRESHOLDS: dict[str, float] = {
 }
 
 REQUIRED_FIELDS = ("vendorName", "invoiceDate", "totalAmount")
+REQUIRED_KINDS = ("printed", "thermal", "handwritten", "multi-page")
+MIN_GOLDEN_DEFAULT = 50
 
 
 def load_repo_env() -> None:
@@ -104,6 +109,109 @@ def schema_valid(actual: object) -> bool:
         if not isinstance(gstin, str) or not GSTIN_RE.match(gstin):
             return False
     return True
+
+
+def is_fixture_sample(sample: dict) -> bool:
+    if sample.get("fixture") is True:
+        return True
+    sample_id = str(sample.get("id") or "")
+    return sample_id.startswith("fixture-")
+
+
+def load_golden_jsonl(path: Path) -> tuple[list[dict], list[str]]:
+    samples: list[dict] = []
+    errors: list[str] = []
+    if not path.exists():
+        return [], [f"Golden set not found at {path}"]
+    for index, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+        line = raw.strip()
+        if not line:
+            continue
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            errors.append(f"line {index}: invalid JSON")
+            continue
+        if not isinstance(row, dict):
+            errors.append(f"line {index}: expected an object")
+            continue
+        samples.append(row)
+    return samples, errors
+
+
+def inspect_golden(
+    samples: list[dict],
+    load_errors: list[str],
+    min_cases: int,
+) -> dict:
+    """Mirror packages/backend/src/training/golden_set.ts. LLM is never the judge."""
+    blockers: list[str] = list(load_errors)
+    kinds: set[str] = set()
+    fixture = False
+    has_bos = False
+
+    for index, sample in enumerate(samples, start=1):
+        if is_fixture_sample(sample):
+            fixture = True
+        kind = sample.get("kind")
+        if isinstance(kind, str) and kind:
+            kinds.add(kind)
+        else:
+            blockers.append(f"sample {index}: missing kind")
+        if not sample.get("image_path") and not sample.get("image_base64"):
+            blockers.append(f"sample {index}: needs image_path or image_base64")
+        expected = sample.get("expected")
+        if not schema_valid(expected):
+            blockers.append(f"sample {index}: expected failed ExtractedInvoice subset")
+        document_type = unwrap(expected.get("documentType")) if isinstance(expected, dict) else None
+        if document_type == "BILL_OF_SUPPLY":
+            has_bos = True
+
+    if not samples and not load_errors:
+        blockers.append("Golden set is empty")
+    if fixture:
+        blockers.append("Contains fixture rows; cannot promote from scripts/fixtures")
+    if samples and len(samples) < min_cases:
+        blockers.append(f"{len(samples)} cases is below GOLDEN_SET_MIN_SAMPLES={min_cases}")
+    missing_kinds = [kind for kind in REQUIRED_KINDS if kind not in kinds]
+    if missing_kinds:
+        blockers.append("Missing required kinds: " + ", ".join(missing_kinds))
+    if samples and not has_bos:
+        blockers.append("Missing a BILL_OF_SUPPLY case (must be read off the page, never inferred)")
+
+    sample_shape_fail = any(
+        item.startswith("sample ")
+        and (
+            "missing kind" in item
+            or "needs image_path" in item
+            or "expected failed" in item
+        )
+        for item in blockers
+    )
+    parse_ok = not load_errors and bool(samples) and not sample_shape_fail
+    kinds_ready = not missing_kinds and has_bos
+    shape_ready = parse_ok and kinds_ready
+    promote_ready = shape_ready and not fixture and len(samples) >= min_cases
+    return {
+        "case_count": len(samples),
+        "fixture": fixture,
+        "kinds": sorted(kinds),
+        "blockers": blockers,
+        "parse_ok": parse_ok,
+        "shape_ready": shape_ready,
+        "promote_ready": promote_ready,
+        "min_cases": min_cases,
+    }
+
+
+def print_inspect(report: dict) -> None:
+    print(
+        f"Golden inspect: {report['case_count']} cases, "
+        f"kinds={report['kinds']}, fixture={report['fixture']}, "
+        f"shape_ready={report['shape_ready']}, promote_ready={report['promote_ready']}"
+    )
+    for blocker in report["blockers"]:
+        print(f"  - {blocker}")
 
 
 def values_match(field_name: str, expected: object, actual: object) -> bool:
@@ -207,6 +315,11 @@ def record_promotion(model: str, golden: Path, result: dict, baseline: str | Non
     url = os.getenv("DATABASE_URL")
     if not url:
         raise SystemExit("DATABASE_URL is not set; cannot write MODEL_PROMOTED.")
+    min_cases = int(os.getenv("GOLDEN_SET_MIN_SAMPLES", str(MIN_GOLDEN_DEFAULT)))
+    samples, errors = load_golden_jsonl(golden)
+    report = inspect_golden(samples, errors, min_cases)
+    if not report["promote_ready"]:
+        raise SystemExit("Refusing MODEL_PROMOTED: golden set is not promote-ready.")
     metadata = {
         "model": model,
         "golden": str(golden),
@@ -214,6 +327,7 @@ def record_promotion(model: str, golden: Path, result: dict, baseline: str | Non
         "scores": result["scores"],
         "amount_failures": sorted(result["amount_failures"]),
         "vendor_failures": sorted(result["vendor_failures"]),
+        "case_count": report["case_count"],
     }
     with psycopg2.connect(url) as conn, conn.cursor() as cur:
         cur.execute(
@@ -230,9 +344,14 @@ def record_promotion(model: str, golden: Path, result: dict, baseline: str | Non
 def main() -> None:
     load_repo_env()
     parser = argparse.ArgumentParser(description="Gwen adapter promotion gate.")
-    parser.add_argument("--model", required=True, help="Candidate Ollama tag, e.g. gwen-stark:v2")
+    parser.add_argument("--model", help="Candidate Ollama tag, e.g. gwen-stark:v2")
     parser.add_argument("--golden", type=Path, default=REPO_ROOT / "data" / "golden_set.jsonl")
     parser.add_argument("--baseline", help="Current production tag, for regression comparison")
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Validate JSONL shape without Ollama. Fixtures allowed. Cannot promote.",
+    )
     parser.add_argument(
         "--record-promotion",
         action="store_true",
@@ -240,23 +359,33 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    ollama_base = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/")
+    min_cases = int(os.getenv("GOLDEN_SET_MIN_SAMPLES", str(MIN_GOLDEN_DEFAULT)))
+    samples, load_errors = load_golden_jsonl(args.golden)
+    report = inspect_golden(samples, load_errors, min_cases)
+    print_inspect(report)
 
-    if not args.golden.exists():
+    if args.check:
+        if report["shape_ready"]:
+            print("SHAPE OK — fixture/example allowed. Not a production freeze.")
+            sys.exit(0)
+        print("SHAPE FAIL — fix the JSONL before eval.")
+        sys.exit(1)
+
+    if not args.model:
+        sys.exit("--model is required unless --check")
+
+    if args.record_promotion and not report["promote_ready"]:
+        sys.exit("Refusing --record-promotion: golden set is not promote-ready.")
+
+    if not report["promote_ready"]:
         sys.exit(
-            f"Golden set not found at {args.golden}.\n"
-            "Freeze ~50 hand-verified invoices spanning your real vendor mix "
-            "(handwritten, printed, faded thermal, multi-page) before promoting anything."
+            "REFUSED — this golden set cannot gate a promotion.\n"
+            "Freeze >= GOLDEN_SET_MIN_SAMPLES hand-verified invoices "
+            "(printed, thermal, handwritten, multi-page, plus a BILL_OF_SUPPLY). "
+            "Do not invent fixture vendors. Do not call Ollama until then."
         )
 
-    samples = [
-        json.loads(line)
-        for line in args.golden.read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    ]
-    if not samples:
-        sys.exit(f"Golden set at {args.golden} is empty.")
-
+    ollama_base = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/")
     print(f"Evaluating '{args.model}' against {len(samples)} golden samples...\n")
 
     result = evaluate(args.model, samples, ollama_base)

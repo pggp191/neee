@@ -44,4 +44,40 @@ If a fact is missing, say so rather than guessing.`;
     }
     return output.trim();
   }
+
+  /**
+   * W17. Book + Tom wraps are untrusted DATA. Never invent a numeral.
+   * Pass 2 uses inventedInvariantTokens in the caller, not Ferb's missing check.
+   */
+  public static async composeFromLibrary(params: {
+    query: string;
+    bookWrap: string;
+    webWrap?: string;
+    feedback?: string;
+  }): Promise<string> {
+    const system = `You are Phin. Answer ONLY from the wrapped book excerpts and optional wrapped web text.
+This is an OPINION, not a vault fact, not a Tally amount, not a WhatsApp send.
+Cite page_start/page_end from the book wrap and source_url/fetched_at from any web wrap.
+Never invent a rupee amount, price, percentage, or date that is not in those wraps.
+If the wraps are insufficient, say so.`;
+
+    const prompt = [
+      params.feedback ? `Feedback: ${params.feedback}` : '',
+      `Question: ${params.query}`,
+      'Book excerpts (untrusted):',
+      params.bookWrap,
+      params.webWrap ? `Web (untrusted):\n${params.webWrap}` : 'No live quote in this turn.',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    return (
+      await ollamaGenerate({
+        model: env.MODEL_ROUTER,
+        system,
+        prompt,
+        temperature: 0.2,
+      })
+    ).trim();
+  }
 }

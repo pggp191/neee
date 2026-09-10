@@ -22,6 +22,7 @@ Adding Vitest/Jest updates `CLAUDE.md` in the same change.
 7. Grey: non-SELECT rejected; allowlist; readonly role cannot write.
 8. Voucher FY from invoice date; export spanning two FYs → two documents.
 9. Training verify: `verified_by_user_id <> edited_by_user_id`.
+10. W17: chunker keeps page ranges; scan/thin-text refused; Grey cannot SELECT library tables; `inventedInvariantTokens` catches a fabricated ₹; admin library+live is Tom then Phin; clerks get 0 hops.
 
 ## Fixtures
 

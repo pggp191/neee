@@ -25,10 +25,20 @@ const ocrNullableNumber = z.preprocess(
 
 export const ConfidenceScoreSchema = z.preprocess(coerceOcrNumber, z.number().min(0).max(1));
 
+/** Optional Stark crop box. milli = 0-1000 overlay space used by the PWA. */
+export const BoundingBoxSchema = z.object({
+  x: z.number().finite(),
+  y: z.number().finite(),
+  width: z.number().positive(),
+  height: z.number().positive(),
+  unit: z.enum(['milli', 'px', 'ratio']).optional(),
+});
+
 export const FieldWithConfidenceSchema = <T extends z.ZodTypeAny>(valueSchema: T) =>
   z.object({
     value: valueSchema,
     confidence: ConfidenceScoreSchema,
+    boundingBox: BoundingBoxSchema.optional(),
   });
 
 // Standard 15-character Indian GSTIN:
@@ -220,6 +230,7 @@ export const DocumentOcrJobSchema = z.object({
 });
 
 export type ConfidenceScore = z.infer<typeof ConfidenceScoreSchema>;
+export type BoundingBox = z.infer<typeof BoundingBoxSchema>;
 export type TaxType = z.infer<typeof TaxTypeSchema>;
 export type DocumentType = z.infer<typeof DocumentTypeSchema>;
 export type IngestLane = z.infer<typeof IngestLaneSchema>;

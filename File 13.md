@@ -427,7 +427,7 @@ Run on `onReady`, and distinguish fatal from loud:
 | Telegram `getWebhookInfo` matches `TELEGRAM_WEBHOOK_URL` | **Loud.** Alert admin, keep serving; the PWA still works |
 | `getWebhookInfo.last_error_date` recent, or `pending_update_count` high | **Loud.** The tunnel is up but deliveries are failing |
 | Ollama reachable and required model tags present | **Loud.** Jobs queue rather than crash; a missing pinned adapter tag is a config error worth naming at boot |
-| `whisper.cpp` binary + ggml model on disk | **Loud** if voice is enabled |
+| `whisper.cpp` binary + ggml model on disk (`scripts/vendor_whisper.ps1`) | **Loud** if voice is enabled |
 | `infra/bin/onnx/` model present | **Loud** if `WEAK_AI_ENABLED` |
 
 Verifying `gwen_readonly` by *attempting a write and requiring failure* is the only check that
@@ -435,6 +435,9 @@ proves the grant, rather than proving a role with that name exists.
 
 `/health` then returns something worth alerting on: per-dependency status, queue depth for P1 and
 P2, and the count of `outbox_events` where `status='failed' AND alerted_at IS NULL`.
+`GET /api/observability/metrics` (admin JWT) is the rolling history — P1/P2 p50/p95 and
+model-swap count — so you can tell whether the affinity window is getting worse. It is not a
+public scrape and must not be on a Cloudflare catch-all to `:3000`.
 
 ---
 

@@ -23,6 +23,12 @@ logs/
 adapters/
 *.gguf
 *.safetensors
+# Vendored MiniLM (scripts/vendor_onnx.ps1). Commit the path, not the weights.
+infra/bin/onnx/**
+!infra/bin/onnx/.gitkeep
+# Vendored whisper.cpp (scripts/vendor_whisper.ps1). Commit the path, not the binary/weights.
+infra/bin/whisper/**
+!infra/bin/whisper/.gitkeep
 
 # Training corpus, WhatsApp auth state, golden set. Not infra SQL.
 data/

@@ -42,6 +42,26 @@ const BOX_MAP_KEYS = [
 export const LOW_CONFIDENCE = 0.8;
 export const CONF_HIGH = 0.85;
 export const CONF_MEDIUM = 0.75;
+/** Inclusive millinormalised Stark overlay range. */
+export const OVERLAY_COORD_MIN = 0;
+export const OVERLAY_COORD_MAX = 1000;
+
+export function clampOverlayCoord(n: number): number {
+  return Math.min(Math.max(n, OVERLAY_COORD_MIN), OVERLAY_COORD_MAX);
+}
+
+function clampMilliRect(rect: { x: number; y: number; width: number; height: number }): {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+} {
+  const x = clampOverlayCoord(rect.x);
+  const y = clampOverlayCoord(rect.y);
+  const right = clampOverlayCoord(rect.x + rect.width);
+  const bottom = clampOverlayCoord(rect.y + rect.height);
+  return { x, y, width: Math.max(0, right - x), height: Math.max(0, bottom - y) };
+}
 
 function asNumber(value: unknown): number | null {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
@@ -100,18 +120,20 @@ function clampRatio(rect: {
 }
 
 function scaleToRatio(
-  rect: { x: number; y: number; width: number; height: number },
+  rectIn: { x: number; y: number; width: number; height: number },
   preferMilli: boolean,
   preferPercent: boolean,
 ): { x: number; y: number; width: number; height: number; unit: OverlayUnit } | null {
+  let rect = rectIn;
   const maxEdge = Math.max(rect.x + rect.width, rect.y + rect.height, rect.x, rect.y);
   let divisor = 1;
   let unit: OverlayUnit = 'ratio';
   if (preferPercent || (maxEdge > 1 && maxEdge <= 100 && !preferMilli)) {
     divisor = 100;
-  } else if (preferMilli || (maxEdge > 1 && maxEdge <= 1000)) {
-    divisor = 1000;
-  } else if (maxEdge > 1000) {
+  } else if (preferMilli || (maxEdge > 1 && maxEdge <= OVERLAY_COORD_MAX)) {
+    divisor = OVERLAY_COORD_MAX;
+    rect = clampMilliRect(rect);
+  } else if (maxEdge > OVERLAY_COORD_MAX) {
     return { ...rect, unit: 'px' };
   }
   const ratio = clampRatio({

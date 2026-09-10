@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { ExtractedInvoiceSchema, type ExtractedInvoice } from '@gwen/shared';
+import { ExtractedInvoiceSchema, STARK_EXEMPLAR_CAP, type ExtractedInvoice } from '@gwen/shared';
 import { env } from '../config/env.js';
 import { ImagePreprocessor } from '../utils/image_preprocessor.js';
 import { ollamaGenerate } from '../utils/ollama.js';
@@ -18,9 +18,11 @@ Report ONLY what is visibly printed or written. Never calculate, correct, or inf
 If a field is absent, omit it. Do not guess a document type — if you cannot read TAX INVOICE,
 BILL OF SUPPLY, RECEIPT, or similar on the page, omit documentType.
 
+Optional per-field boundingBox uses milli units (0-1000 of the page). Omit the box if you cannot localise the field.
+
 Required JSON shape:
 {
-  "vendorName": { "value": "string", "confidence": 0.95 },
+  "vendorName": { "value": "string", "confidence": 0.95, "boundingBox": { "x": 40, "y": 60, "width": 400, "height": 50, "unit": "milli" } },
   "documentType": { "value": "TAX_INVOICE|BILL_OF_SUPPLY|RECEIPT|OTHER|UNKNOWN", "confidence": 0.80 },
   "vendorGstin": { "value": "27AAAPA1234A1Z5", "confidence": 0.88 },
   "buyerGstin": { "value": "29AAAPB5678B1Z3", "confidence": 0.86 },
@@ -48,6 +50,10 @@ taxRate.value is the printed slab, or null if you cannot read a rate. 0 means yo
 A GSTIN is exactly 15 characters. Report it verbatim; do not repair a partial one.
 Do NOT wrap output in markdown. Return raw JSON only.`;
 
+/** Style references only. Never interpolate a verified amount, GSTIN, or date into this string. */
+export const INFORMED_STARK_USER_PROMPT =
+  'The first image is the invoice to extract. Additional images are handwriting STYLE references from the same vendor. Read the first image only. Do not copy numbers, dates, GSTINs, or invoice numbers from the reference crops.';
+
 export class StarkVisionAgent {
   public static async parseDocument(
     imagePath: string,
@@ -62,19 +68,25 @@ export class StarkVisionAgent {
     rawBuffer: Buffer,
     feedbackPrompt?: string,
     maxEdgePx: number = env.STARK_IMAGE_MAX_EDGE_PX,
+    exemplarCrops: Buffer[] = [],
   ): Promise<StarkOcrResult> {
     const { buffer, edgePx } = await ImagePreprocessor.normaliseForOcr(rawBuffer, maxEdgePx);
     const base64Image = buffer.toString('base64');
+    const cropImages = exemplarCrops
+      .slice(0, STARK_EXEMPLAR_CAP)
+      .map((crop) => crop.toString('base64'));
 
-    const userPrompt = feedbackPrompt
-      ? `Re-evaluating with feedback: ${feedbackPrompt}. Correct and parse accurately.`
-      : 'Extract all invoice fields, amounts, dates, and document type from this image.';
+    const userPrompt = cropImages.length
+      ? INFORMED_STARK_USER_PROMPT
+      : feedbackPrompt
+        ? `Re-evaluating with feedback: ${feedbackPrompt}. Correct and parse accurately.`
+        : 'Extract all invoice fields, amounts, dates, and document type from this image.';
 
     const rawJson = await ollamaGenerate({
       model: env.MODEL_VISION,
       system: SYSTEM_PROMPT,
       prompt: userPrompt,
-      images: [base64Image],
+      images: [base64Image, ...cropImages],
       format: 'json',
       temperature: 0.1,
     });

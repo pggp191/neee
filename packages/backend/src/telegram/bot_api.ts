@@ -162,6 +162,57 @@ export function formatTelegramFetchCause(err: unknown): string {
   return [err.message, code, message].filter(Boolean).join(': ');
 }
 
+export type TelegramWebhookInfo = {
+  url: string;
+  lastErrorDate: number | null;
+  pendingUpdateCount: number;
+};
+
+type TelegramGetWebhookInfoBody = {
+  ok?: boolean;
+  description?: string;
+  result?: {
+    url?: string;
+    last_error_date?: number;
+    pending_update_count?: number;
+  };
+};
+
+export async function fetchTelegramWebhookInfo(): Promise<
+  { ok: true; info: TelegramWebhookInfo } | { ok: false; reason: string }
+> {
+  const dispatch = telegramDispatchReady();
+  if (!dispatch.ok) return dispatch;
+  if (botApiUnauthorizedCooldown()) {
+    return { ok: false, reason: 'TELEGRAM_BOT_TOKEN was rejected (HTTP 401); waiting on cooldown' };
+  }
+  const url = `https://api.telegram.org/bot${telegramBotToken()}/getWebhookInfo`;
+  try {
+    const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
+    if (response.status === 401) {
+      noteBotApiUnauthorized();
+      return { ok: false, reason: 'Telegram API 401 Unauthorized' };
+    }
+    if (!response.ok) {
+      return { ok: false, reason: `getWebhookInfo HTTP ${response.status}` };
+    }
+    const body = (await response.json()) as TelegramGetWebhookInfoBody;
+    if (!body.ok) {
+      return { ok: false, reason: body.description ?? 'getWebhookInfo returned ok=false' };
+    }
+    return {
+      ok: true,
+      info: {
+        url: body.result?.url ?? '',
+        lastErrorDate: typeof body.result?.last_error_date === 'number' ? body.result.last_error_date : null,
+        pendingUpdateCount: Number(body.result?.pending_update_count ?? 0),
+      },
+    };
+  } catch (err) {
+    return { ok: false, reason: formatTelegramFetchCause(err) };
+  }
+}
+
 export async function sendDirectTelegramAlert(text: string): Promise<boolean> {
   const ready = telegramDispatchReady();
   if (!ready.ok) {

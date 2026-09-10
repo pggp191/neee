@@ -4,7 +4,9 @@ import type { InboundBurst, InboundBurstItem } from '@gwen/shared';
 import {
   BurstCoalescer,
   burstPhoneNumber,
+  waBurstInflightKey,
   waBurstKey,
+  waBurstNextKey,
   type BurstRedisClient,
 } from './stacy_burst.js';
 
@@ -147,5 +149,41 @@ describe('BurstCoalescer sliding window', () => {
     assert.equal(flushed.length, 2);
     assert.equal(flushed[0]?.items[0] && flushed[0].items[0].kind === 'text' ? flushed[0].items[0].body : '', 'first');
     assert.equal(flushed[1]?.items[0] && flushed[1].items[0].kind === 'text' ? flushed[1].items[0].body : '', 'late bubble');
+    assert.equal(waBurstNextKey(burstPhoneNumber(contact)), 'wa:burst:+919876543210:next');
+    assert.equal(waBurstInflightKey(burstPhoneNumber(contact)), 'wa:burst:+919876543210:inflight');
+  });
+
+  it('coalesces text + document stub + voice without allocating invoices.id', async () => {
+    const redis = new MemoryBurstRedis();
+    const flushed: InboundBurst[] = [];
+    const coalescer = new BurstCoalescer(
+      redis,
+      10_000,
+      async (burst) => {
+        flushed.push(burst);
+      },
+      () => 20_000,
+      false,
+    );
+    const contact = '919876543210@s.whatsapp.net';
+    await coalescer.ingestItem(contact, textItem('120 set gift', new Date(0)));
+    await coalescer.ingestItem(contact, {
+      kind: 'document',
+      intakeJobId: '11111111-1111-4111-8111-111111111111',
+      mimeType: 'image/jpeg',
+      originalPath: './uploads/documents/wa_challan.jpg',
+      receivedAt: new Date(1),
+    });
+    await coalescer.ingestItem(contact, {
+      kind: 'voice',
+      transcript: 'challan 120 set',
+      sourcePath: './uploads/voice/wa_note.ogg',
+      timedOut: false,
+      receivedAt: new Date(2),
+    });
+    await coalescer.flush(contact);
+    assert.equal(flushed.length, 1);
+    assert.equal(flushed[0]?.items.length, 3);
+    assert.equal(flushed[0]?.items.some((item) => 'invoiceId' in item || 'totalAmount' in item), false);
   });
 });

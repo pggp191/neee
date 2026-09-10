@@ -1,0 +1,17 @@
+- generic [ref=e4]:
+  - generic [ref=e5]: Gwen Control
+  - generic [ref=e8]:
+    - generic [ref=e9]: Sign in with the seeded admin or clerk. A Telegram Edit-in-PWA link still attaches a session without this form.
+    - alert [ref=e10]:
+      - img "info-circle" [ref=e11]
+      - generic [ref=e14]: After sign-in, Link Telegram with @userinfobot Id (from.id), not your mobile number.
+    - generic [ref=e16]:
+      - generic [ref=e18]:
+        - generic "Email" [ref=e20]: "* Email"
+        - textbox "* Email" [ref=e24]
+      - generic [ref=e26]:
+        - generic "Password" [ref=e28]: "* Password"
+        - generic [ref=e32]:
+          - textbox "* Password" [ref=e33]
+          - img "eye-invisible" [ref=e35] [cursor=pointer]
+      - button "Sign in" [ref=e39] [cursor=pointer]

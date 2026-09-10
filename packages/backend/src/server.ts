@@ -9,9 +9,9 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { fileTypeFromBuffer } from 'file-type';
 import { verify } from 'argon2';
-import { enqueueGwenJob, getGwenJob, redisConnection } from './queue/model_affinity.js';
+import { enqueueGwenJob, getGwenJob } from './queue/model_affinity.js';
 import { isAllowedIntakeMime } from './ingest/mime_router.js';
-import { and, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import {
   ExportBatchRequestSchema,
   InvoiceApproveRequestSchema,
@@ -34,24 +34,27 @@ import {
   InvoiceListResponseSchema,
   LedgerListQuerySchema,
   LedgerListResponseSchema,
+  LedgerSuggestionListSchema,
   ReconciliationReportSchema,
   VaultResultSchema,
   WebResearchResultSchema,
   type MagicLinkJwtPayload,
 } from '@gwen/shared';
 import { env } from './config/env.js';
-import { telegramDispatchReady, telegramWebhookReady } from './telegram/bot_api.js';
-import { db, queryClient } from './db/client.js';
-import { auditLogs, invoices, modelTrainingDataset, outboxEvents, users } from './db/schema.js';
+import { db } from './db/client.js';
+import { auditLogs, invoices, modelTrainingDataset, users } from './db/schema.js';
 import { requireInvoiceScope, requireRole } from './middleware/rbac.js';
 import { telegramWebhookRoutes } from './webhooks/telegram.js';
 import { BenVaultAgent } from './agents/ben_vault.js';
 import { drainVoicePipeline } from './voice/voice_pipeline.js';
+import { closeTomChrome } from './agents/tom_scout.js';
 import { stacyRoutes } from './routes/stacy_routes.js';
 import { policyRoutes } from './routes/policy_routes.js';
+import { libraryRoutes } from './library/routes.js';
 import { signSessionJwt } from './utils/magic_link.js';
 import { decideTrainingVerify } from './training/w15.js';
 import { loadGatesDashboard } from './gates/dashboard.js';
+import { loadWorkstationHealth, runBootPreflight } from './boot/preflight.js';
 import { runW6Compose } from './compose/w6.js';
 import { runW5Chat } from './agents/gwen_router.js';
 import { registerObservabilityRoutes } from './observability/routes.js';
@@ -62,6 +65,8 @@ import { runJarvisReconcile } from './reconcile/jarvis_turn.js';
 import { collectHumanFieldDiffs, prepareInvoiceApproval } from './invoices/approve_gate.js';
 import { decideInvoiceReject } from './invoices/reject_gate.js';
 import { runW7Vault } from './vault/w7.js';
+import { afterInvoiceApproved } from './memory/after_approve.js';
+import { suggestLedgersForExtracted } from './memory/embeddings.js';
 import { assertJsonbObject } from './utils/jsonb.js';
 import {
   acquireInstanceLock,
@@ -93,45 +98,22 @@ export async function buildServer() {
   await fastify.register(telegramWebhookRoutes);
   await fastify.register(stacyRoutes);
   await fastify.register(policyRoutes);
+  await fastify.register(libraryRoutes);
   await registerObservabilityRoutes(fastify);
+
+  fastify.addHook('onReady', async () => {
+    await runBootPreflight({
+      warn: (msg) => fastify.log.warn(msg),
+      error: (msg) => fastify.log.error(msg),
+    });
+  });
 
   fastify.addHook('onClose', async () => {
     await drainVoicePipeline();
+    await closeTomChrome();
   });
 
-  fastify.get('/health', async () => {
-    const pgRows = await queryClient<{ pg_ms: string }[]>`
-      SELECT (EXTRACT(EPOCH FROM NOW()) * 1000)::bigint AS pg_ms
-    `;
-    const pgMs = Number(pgRows[0]?.pg_ms ?? 0);
-    const clockSkewMs = Math.abs(Date.now() - pgMs);
-    const redisPong = await redisConnection.ping();
-
-    const deadLetter = await db
-      .select({ id: outboxEvents.id })
-      .from(outboxEvents)
-      .where(and(eq(outboxEvents.status, 'failed'), isNull(outboxEvents.alertedAt)));
-
-    const status =
-      redisPong === 'PONG' && Number.isFinite(pgMs) && clockSkewMs < env.CLOCK_SKEW_WARN_MS
-        ? 'ok'
-        : 'degraded';
-
-    const telegram = telegramDispatchReady();
-    const webhook = telegramWebhookReady();
-    return {
-      status,
-      timestamp: new Date().toISOString(),
-      postgres: { ok: Number.isFinite(pgMs) },
-      redis: { ok: redisPong === 'PONG' },
-      clockSkewMs,
-      unalertedDeadLetters: deadLetter.length,
-      telegramDispatchReady: telegram.ok,
-      telegramDispatchBlocker: telegram.ok ? null : telegram.reason,
-      telegramWebhookReady: webhook.ok,
-      telegramWebhookBlocker: webhook.ok ? null : webhook.reason,
-    };
-  });
+  fastify.get('/health', async () => loadWorkstationHealth());
 
   fastify.post('/api/auth/login', async (request, reply) => {
     const parsed = LoginRequestSchema.safeParse(request.body);
@@ -363,6 +345,21 @@ export async function buildServer() {
     },
   );
 
+  fastify.get(
+    '/api/invoices/:id/ledger-suggestions',
+    { preHandler: [requireRole('admin', 'clerk'), requireInvoiceScope()] },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const [invoice] = await db.select().from(invoices).where(eq(invoices.id, id));
+      if (!invoice) return reply.status(404).send({ error: 'Invoice not found' });
+      const suggestions = await suggestLedgersForExtracted(
+        invoice.vendorName ?? invoice.extractedData.vendorName.value,
+        invoice.extractedData,
+      );
+      return LedgerSuggestionListSchema.parse({ suggestions });
+    },
+  );
+
   fastify.post(
     '/api/invoices/:id/approve',
     { preHandler: [requireRole('admin'), requireInvoiceScope()] },
@@ -443,6 +440,13 @@ export async function buildServer() {
         }
         throw err;
       }
+      await afterInvoiceApproved({
+        invoiceId: id,
+        imagePath: original.imagePath,
+        vendorName: nextExtracted.vendorName.value,
+        extracted: nextExtracted,
+        diffs,
+      });
       return reply.send({ status: 'approved' });
     },
   );

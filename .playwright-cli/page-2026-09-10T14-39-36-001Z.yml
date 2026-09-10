@@ -1,0 +1,85 @@
+- generic [active] [ref=e1]:
+  - generic [ref=e41]:
+    - banner [ref=e42]:
+      - generic [ref=e43]:
+        - heading "Gwen Control" [level=4] [ref=e44]
+        - generic [ref=e45]:
+          - button "bulb Dark" [ref=e47] [cursor=pointer]:
+            - img "bulb" [ref=e49]
+            - generic [ref=e52]: Dark
+          - button "check-circle Telegram 8844300287" [ref=e54] [cursor=pointer]:
+            - img "check-circle" [ref=e56]
+            - generic [ref=e60]: Telegram 8844300287
+          - button "logout Sign out" [ref=e62] [cursor=pointer]:
+            - img "logout" [ref=e64]
+            - generic [ref=e67]: Sign out
+      - menu [ref=e68]:
+        - menuitem [ref=e69] [cursor=pointer]:
+          - img "table" [ref=e70]
+          - text: Ledger Records
+        - menuitem [ref=e73] [cursor=pointer]:
+          - img "camera" [ref=e74]
+          - text: Ingest & Trace
+        - menuitem [ref=e77] [cursor=pointer]:
+          - img "bar-chart" [ref=e78]
+          - text: Analytics
+        - menuitem [ref=e81] [cursor=pointer]:
+          - img "edit" [ref=e82]
+          - text: Compose
+        - menuitem [ref=e85] [cursor=pointer]:
+          - img "comment" [ref=e86]
+          - text: Chat
+        - menuitem [ref=e91] [cursor=pointer]:
+          - img "database" [ref=e92]
+          - text: Grounding
+        - menuitem [ref=e95] [cursor=pointer]:
+          - img "contacts" [ref=e96]
+          - text: Policies
+        - menuitem [ref=e99] [cursor=pointer]:
+          - img "audit" [ref=e100]
+          - text: Training
+        - menuitem [ref=e103] [cursor=pointer]:
+          - img "safety-certificate" [ref=e104]
+          - text: Gates
+        - menuitem [disabled]:
+          - generic: More
+    - main [ref=e107]:
+      - generic [ref=e108]:
+        - generic [ref=e109]: Grounding (Ben / Tom / Grey / Jarvis / Library)
+        - generic [ref=e112]:
+          - alert [ref=e113]:
+            - img "info-circle" [ref=e114]
+            - generic [ref=e117]:
+              - generic [ref=e118]: Money and policy come from Postgres. Web text and books are untrusted data.
+              - generic [ref=e119]: Vault is Ben (exact ledger name, never fuse.js). Research is Tom (no model). Query is Grey then Ben on the read-only role. Reconcile is TypeScript differences plus Jarvis narrative. Library (Bookworm) stores a PDF copy plus MiniLM chunks; Phin answers as opinion. Nothing here posts to Tally or WhatsApp.
+          - generic [ref=e120]:
+            - tablist [ref=e121]:
+              - generic [ref=e123]:
+                - tab "Vault (W7)" [selected] [ref=e125] [cursor=pointer]
+                - tab "Research (W9)" [ref=e127] [cursor=pointer]
+                - tab "Library (Bookworm)" [ref=e129] [cursor=pointer]
+                - tab "Ledgers" [ref=e131] [cursor=pointer]
+                - tab "Grey query (W11)" [ref=e133] [cursor=pointer]
+                - tab "Reconcile (Jarvis)" [ref=e135] [cursor=pointer]
+            - tabpanel "Vault (W7)" [ref=e138]:
+              - generic [ref=e139]:
+                - generic [ref=e141]:
+                  - generic "Query kind" [ref=e143]: "* Query kind"
+                  - generic [ref=e149] [cursor=pointer]:
+                    - combobox "* Query kind" [ref=e151]
+                    - generic "Invoice status" [ref=e152]
+                - generic [ref=e154]:
+                  - generic "Invoice id" [ref=e156]: "* Invoice id"
+                  - generic [ref=e157]:
+                    - textbox "* Invoice id" [ref=e160]:
+                      - /placeholder: xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
+                    - generic [ref=e161]: Paste a UUID from Ledger Records. The dropdown is only the currently loaded page.
+                - generic [ref=e164]:
+                  - generic "Loaded page (shortcut)" [ref=e166]
+                  - generic [ref=e172]:
+                    - combobox [ref=e174]
+                    - generic: Fill the UUID from this page
+                - button "Run vault query" [ref=e175] [cursor=pointer]
+  - generic [ref=e178]:
+    - img "check-circle" [ref=e179]
+    - generic [ref=e182]: Signed in

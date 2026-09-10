@@ -1,0 +1,64 @@
+- generic [ref=f5e4]:
+  - banner [ref=f5e5]:
+    - generic [ref=f5e6]:
+      - heading "Gwen Control" [level=4] [ref=f5e7]
+      - generic [ref=f5e8]:
+        - button "bulb Dark" [ref=f5e10] [cursor=pointer]:
+          - img "bulb" [ref=f5e12]
+          - generic [ref=f5e15]: Dark
+        - button "Link Telegram" [ref=f5e17] [cursor=pointer]
+        - button "logout Sign out" [ref=f5e20] [cursor=pointer]:
+          - img "logout" [ref=f5e22]
+          - generic [ref=f5e25]: Sign out
+    - menu [ref=f5e26]:
+      - menuitem [ref=f5e27] [cursor=pointer]:
+        - img "table" [ref=f5e28]
+        - text: Ledger Records
+      - menuitem [ref=f5e31] [cursor=pointer]:
+        - img "camera" [ref=f5e32]
+        - text: Ingest & Trace
+      - menuitem [ref=f5e35] [cursor=pointer]:
+        - img "bar-chart" [ref=f5e36]
+        - text: Analytics
+      - menuitem [ref=f5e39] [cursor=pointer]:
+        - img "edit" [ref=f5e40]
+        - text: Compose
+      - menuitem [ref=f5e43] [cursor=pointer]:
+        - img "comment" [ref=f5e44]
+        - text: Chat
+      - menuitem [ref=f5e49] [cursor=pointer]:
+        - img "database" [ref=f5e50]
+        - text: Grounding
+      - menuitem [disabled]:
+        - generic: More
+  - main [ref=f5e53]:
+    - generic [ref=f5e54]:
+      - generic [ref=f5e55]: Grounding (Ben / Tom / Grey / Jarvis)
+      - generic [ref=f5e58]:
+        - alert [ref=f5e59]:
+          - img "info-circle" [ref=f5e60]
+          - generic [ref=f5e63]:
+            - generic [ref=f5e64]: Money and policy come from Postgres. Web text is untrusted data.
+            - generic [ref=f5e65]: Vault is Ben (exact ledger name, never fuse.js). Research is Tom (no model). Query is Grey then Ben on the read-only role. Reconcile is TypeScript differences plus Jarvis narrative. Nothing here posts to Tally or WhatsApp.
+        - alert [ref=f5e66]:
+          - img "exclamation-circle" [ref=f5e67]
+          - generic [ref=f5e70]: Could not load invoices
+        - generic [ref=f5e72]:
+          - tablist [ref=f5e73]:
+            - generic [ref=f5e75]:
+              - tab "Vault (W7)" [selected] [ref=f5e77] [cursor=pointer]
+              - tab "Research (W9)" [ref=f5e79] [cursor=pointer]
+          - tabpanel "Vault (W7)" [ref=f5e82]:
+            - generic [ref=f5e83]:
+              - generic [ref=f5e85]:
+                - generic "Query kind" [ref=f5e87]: "* Query kind"
+                - generic [ref=f5e93] [cursor=pointer]:
+                  - combobox "* Query kind" [ref=f5e95]
+                  - generic "Invoice status" [ref=f5e96]
+              - generic [ref=f5e98]:
+                - generic "Invoice id" [ref=f5e100]: "* Invoice id"
+                - generic [ref=f5e101]:
+                  - textbox "* Invoice id" [ref=f5e104]:
+                    - /placeholder: xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
+                  - generic [ref=f5e105]: Paste a UUID from Ledger Records. The dropdown is only the currently loaded page.
+              - button "Run vault query" [ref=f5e107] [cursor=pointer]

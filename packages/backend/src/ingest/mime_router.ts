@@ -12,6 +12,8 @@ import { runVisionLane } from './w1_image.js';
 import { escalateW1, pass2Extracted, persistW1 } from './w1_common.js';
 import { IngestTrace, noopIngestReporter, type IngestReporter } from './trace.js';
 import type { ExtractedInvoice, IngestLane } from '@gwen/shared';
+import { haystackFromExtracted } from '../weak_ai/templates.js';
+import { safeNoteLayoutTemplateOutcome } from '../weak_ai/templates_store.js';
 
 export type IntakeRoute =
   | { action: 'vision' }
@@ -198,6 +200,7 @@ async function runPdfLane(job: DocumentOcrJob, bytes: Buffer, trace: IngestTrace
       }),
     'PDF_TEXT',
     trace,
+    decision.text,
   );
 }
 
@@ -206,6 +209,7 @@ async function runCpuExtract(
   extract: (alternate: boolean) => Promise<ExtractedInvoice> | ExtractedInvoice,
   lane: Extract<IngestLane, 'PDF_TEXT' | 'XLSX' | 'CSV'>,
   trace: IngestTrace,
+  pageText?: string,
 ): Promise<void> {
   trace.setLane(lane);
   const tryOnce = async (alternate: boolean) => {
@@ -223,6 +227,17 @@ async function runCpuExtract(
     result = await trace.run(`extract_${lane}`, `${lane} CPU extract`, async () => {
       let once = await tryOnce(false);
       if (!once.ok) once = await tryOnce(true);
+      if (lane === 'PDF_TEXT') {
+        const extracted = once.extracted;
+        if (extracted) {
+          await safeNoteLayoutTemplateOutcome({
+            extracted,
+            haystack: pageText ?? haystackFromExtracted(extracted),
+            wantedKind: 'PDF_TEXT_LAYER',
+            pass2Ok: once.ok,
+          });
+        }
+      }
       if (!once.ok) throw new Error(once.reason);
       return once;
     });

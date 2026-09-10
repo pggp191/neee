@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { decideStacyDispatch, resolveInboundPolicy } from './policy_evaluator.js';
 import { shouldAlertDeadMan, DEAD_MAN_SILENT_MS, QrSessionWatcher } from './qr_service.js';
-import { outboundJitterMs, OUTBOUND_JITTER_MAX_MS, OUTBOUND_JITTER_MIN_MS } from './stacy_manager.js';
+import { outboundJitterMs, OUTBOUND_JITTER_MAX_MS, OUTBOUND_JITTER_MIN_MS, resetOutboundSendChainForTests, sendWhatsAppSequentially } from './stacy_manager.js';
 import { stacyBurstInflightKey, stacyBurstKey, stacyBurstNextKey, waBurstKey } from './burst_buffer.js';
 
 describe('resolveInboundPolicy', () => {
@@ -64,6 +64,48 @@ describe('StacyLiveManager outbound jitter', () => {
       assert.ok(ms >= OUTBOUND_JITTER_MIN_MS);
       assert.ok(ms <= OUTBOUND_JITTER_MAX_MS);
     }
+  });
+
+  it('refuses send when this process has no Baileys socket', async () => {
+    resetOutboundSendChainForTests();
+    await assert.rejects(
+      () =>
+        sendWhatsAppSequentially('9198@s.whatsapp.net', 'hi', {
+          isConnected: () => false,
+          sleep: async () => undefined,
+          send: async () => {
+            throw new Error('must not send');
+          },
+        }),
+      /not connected/,
+    );
+  });
+
+  it('dispatches outbound sends sequentially, never in parallel', async () => {
+    resetOutboundSendChainForTests();
+    const order: string[] = [];
+    let inflight = 0;
+    let maxInflight = 0;
+    const send = async (jid: string) => {
+      inflight += 1;
+      maxInflight = Math.max(maxInflight, inflight);
+      order.push(jid);
+      inflight -= 1;
+    };
+    await Promise.all([
+      sendWhatsAppSequentially('a@s.whatsapp.net', '1', {
+        isConnected: () => true,
+        sleep: async () => undefined,
+        send,
+      }),
+      sendWhatsAppSequentially('b@s.whatsapp.net', '2', {
+        isConnected: () => true,
+        sleep: async () => undefined,
+        send,
+      }),
+    ]);
+    assert.equal(maxInflight, 1);
+    assert.equal(order.length, 2);
   });
 });
 

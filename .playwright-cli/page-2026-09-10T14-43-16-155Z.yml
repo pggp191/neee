@@ -1,0 +1,55 @@
+- generic [ref=f1e4]:
+  - banner [ref=f1e5]:
+    - generic [ref=f1e6]:
+      - heading "Gwen Control" [level=4] [ref=f1e7]
+      - generic [ref=f1e8]:
+        - button "bulb Dark" [ref=f1e10] [cursor=pointer]:
+          - img "bulb" [ref=f1e12]
+          - generic [ref=f1e15]: Dark
+        - button "Link Telegram" [ref=f1e17] [cursor=pointer]
+        - button "logout Sign out" [ref=f1e20] [cursor=pointer]:
+          - img "logout" [ref=f1e22]
+          - generic [ref=f1e25]: Sign out
+    - menu [ref=f1e26]:
+      - menuitem [ref=f1e27] [cursor=pointer]:
+        - img "table" [ref=f1e28]
+        - text: Ledger Records
+      - text: Ingest & Trace Analytics Compose Chat Grounding Policies Training Gates
+      - menuitem [ref=f1e31] [cursor=pointer]:
+        - generic [ref=f1e32]:
+          - img "more" [ref=f1e33]
+          - text: More
+  - main [ref=f1e36]:
+    - generic [ref=f1e37]:
+      - generic [ref=f1e38]: Grounding (Ben / Tom / Grey / Jarvis / Library)
+      - generic [ref=f1e41]:
+        - alert [ref=f1e42]:
+          - img "info-circle" [ref=f1e43]
+          - generic [ref=f1e46]:
+            - generic [ref=f1e47]: Money and policy come from Postgres. Web text and books are untrusted data.
+            - generic [ref=f1e48]: Vault is Ben (exact ledger name, never fuse.js). Research is Tom (no model). Query is Grey then Ben on the read-only role. Reconcile is TypeScript differences plus Jarvis narrative. Library (Bookworm) stores a PDF copy plus MiniLM chunks; Phin answers as opinion. Nothing here posts to Tally or WhatsApp.
+        - generic [ref=f1e49]:
+          - tablist [ref=f1e50]:
+            - generic [ref=f1e52]:
+              - tab "Vault (W7)" [selected] [ref=f1e54] [cursor=pointer]
+              - tab "Research (W9)" [ref=f1e56] [cursor=pointer]
+              - tab "Library (Bookworm)" [ref=f1e58] [cursor=pointer]
+              - tab "Ledgers" [ref=f1e60] [cursor=pointer]
+              - tab "Grey query (W11)" [ref=f1e62] [cursor=pointer]
+              - tab "Reconcile (Jarvis)" [ref=f1e64] [cursor=pointer]
+            - button [ref=f1e66]:
+              - img "ellipsis" [ref=f1e67]
+          - tabpanel "Vault (W7)" [ref=f1e72]:
+            - generic [ref=f1e73]:
+              - generic [ref=f1e75]:
+                - generic "Query kind" [ref=f1e77]: "* Query kind"
+                - generic [ref=f1e83] [cursor=pointer]:
+                  - combobox "* Query kind" [ref=f1e85]
+                  - generic "Invoice status" [ref=f1e86]
+              - generic [ref=f1e88]:
+                - generic "Invoice id" [ref=f1e90]: "* Invoice id"
+                - generic [ref=f1e91]:
+                  - textbox "* Invoice id" [ref=f1e94]:
+                    - /placeholder: xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
+                  - generic [ref=f1e95]: Paste a UUID from Ledger Records. The dropdown is only the currently loaded page.
+              - button "Run vault query" [ref=f1e97] [cursor=pointer]

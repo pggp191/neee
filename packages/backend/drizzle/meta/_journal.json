@@ -15,6 +15,13 @@
       "when": 1787847000000,
       "tag": "0001_knowledge_ledgers_company_scope",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1789050000000,
+      "tag": "0002_library_bookworm",
+      "breakpoints": true
     }
   ]
 }

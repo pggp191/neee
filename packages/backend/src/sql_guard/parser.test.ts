@@ -33,6 +33,16 @@ describe('validateGreySql', () => {
     assert.equal(result.ok, false);
   });
 
+  it('rejects library_chunks', () => {
+    const result = validateGreySql('SELECT embedding FROM library_chunks');
+    assert.equal(result.ok, false);
+  });
+
+  it('rejects library_documents', () => {
+    const result = validateGreySql('SELECT title FROM library_documents');
+    assert.equal(result.ok, false);
+  });
+
   it('rejects CROSS JOIN', () => {
     const result = validateGreySql(
       'SELECT invoices.id FROM invoices CROSS JOIN knowledge_ledgers',

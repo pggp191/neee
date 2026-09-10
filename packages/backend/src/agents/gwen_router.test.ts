@@ -117,13 +117,48 @@ describe('W5 compound hop plan', () => {
     );
   });
 
-  it('strips Grey and Jarvis hops for clerks', () => {
-    const grey = planChatHops('how many invoices group by vendor', 'clerk');
-    assert.equal(grey.hops.length, 0);
-    assert.equal(grey.primary, 'grey');
-    const jarvis = planChatHops('explain the discrepancy on this invoice', 'clerk');
-    assert.equal(jarvis.hops.length, 0);
-    assert.equal(jarvis.primary, 'jarvis');
+  it('plans Tom then Phin for an admin library plus live-quote question', () => {
+    const plan = planChatHops(
+      'According to the book, as the linear curve what should this current stock behave in the future',
+      'admin',
+    );
+    assert.equal(plan.truncated, false);
+    assert.equal(plan.primary, 'compound');
+    assert.deepEqual(
+      plan.hops.map((hop) => hop.agent),
+      ['tom', 'phin'],
+    );
+  });
+
+  it('plans Phin only when the library question has no live-quote language', () => {
+    const plan = planChatHops('from the textbook summarize the chapter headings', 'admin');
+    assert.equal(plan.truncated, false);
+    assert.equal(plan.primary, 'phin');
+    assert.deepEqual(
+      plan.hops.map((hop) => hop.agent),
+      ['phin'],
+    );
+  });
+
+  it('refuses library hops for clerks', () => {
+    const plan = planChatHops('according to the book explain the linear curve', 'clerk');
+    assert.equal(plan.hops.length, 0);
+    assert.equal(plan.primary, 'compound');
+  });
+
+  it('refuses Grey hops for clerks', () => {
+    const plan = planChatHops('how many invoices group by vendor', 'clerk');
+    assert.equal(plan.hops.length, 0);
+    assert.equal(plan.primary, 'grey');
+  });
+
+  it('refuses Jarvis hops for clerks', () => {
+    const plan = planChatHops(
+      'Explain the discrepancy between this invoice and the ledger',
+      'clerk',
+    );
+    assert.equal(plan.hops.length, 0);
+    assert.equal(plan.primary, 'jarvis');
   });
 });
 

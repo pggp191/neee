@@ -2,7 +2,7 @@
 
 > **MASTER SYSTEM DOCUMENTATION.** All development, sub-agent behaviors, schema contracts, and runtime boundaries must strictly conform to this file.
 >
-> **Last updated:** 2026-08-27 (W3 admin policies HTTP + PWA `/policies`; W5 PWA `/chat`; Grounding Ledgers tab; W7 `POST /api/vault`, PWA `/grounding`, PWA Reject; Stacy Redis burst; 9-agent roster, File 14 domain competencies, MIME-routed intake, Cursor skill adapters)
+> **Last updated:** 2026-09-10 (GPU model-tag affinity lock + MODEL_AFFINITY_MAX_WAIT_MS; W12 exemplars + echo + approve-only ledger embeddings; W3 admin policies HTTP + PWA `/policies`; W5 PWA `/chat`; Grounding Ledgers tab; W7 `POST /api/vault`, PWA `/grounding`, PWA Reject; Stacy Redis burst; 9-agent roster, File 14 domain competencies, MIME-routed intake, Cursor skill adapters)
 >
 > AI agents: `CLAUDE.md` is the operating law (anti-hallucination, forbidden shortcuts). This file is the architecture. They must not contradict. If they ever do, stop and ask — do not invent a third design.
 
@@ -87,7 +87,8 @@ gwen-core/
 │   │   │   │   ├── ingest_job.ts    # W1 BullMQ progress trace for PWA /scan
 │   │   │   │   ├── gates.ts         # GET /api/gates dashboard (counts, never a toggle)
 │   │   │   │   ├── composition.ts   # W6 compose request/result
-│   │   │   │   └── auth.ts          # W16 login + link-telegram + session me
+│   │   │   │   ├── auth.ts          # W16 login + link-telegram + session me
+│   │   │   │   └── memory.ts        # W12 caps, echo, ledger suggestions
 │   │   │   └── index.ts             # Barrel exports
 │   │   ├── package.json
 │   │   └── tsconfig.json
@@ -111,7 +112,8 @@ gwen-core/
 │   │   │   │   ├── stacy_comms.ts   # WhatsApp client & policy engine
 │   │   │   │   ├── stacy_burst.ts   # Redis W3 burst keys (stacy:burst:)
 │   │   │   │   ├── jarvis_auditor.ts# DeepSeek-R1 reconciliation (read-only)
-│   │   │   │   ├── tom_scout.ts     # Headless Chrome + search. NO model
+│   │   │   │   ├── tom_scout.ts     # Fetch first; Chrome only for JS shells. NO model
+│   │   │   │   ├── tom_chrome.ts    # puppeteer-core, sandbox on, SSRF on requests
 │   │   │   │   ├── grey_coder.ts    # Drafts one SELECT; never executes it
 │   │   │   │   ├── phin_writer.ts   # Composition, structure & style linter
 │   │   │   │   ├── ferb_lang.ts     # Hindi & Hinglish linguistic engine
@@ -126,15 +128,19 @@ gwen-core/
 │   │   │   │   ├── exemplars.ts     # Stark handwriting crops (max 2)
 │   │   │   │   ├── vocabulary.ts    # Whisper initial_prompt builder (<=200 tok)
 │   │   │   │   ├── embeddings.ts    # pgvector recall via weak_ai/embedder (384-dim)
+│   │   │   │   ├── after_approve.ts # Crops + ledger embed after approved (never reject)
 │   │   │   │   └── trust_score.ts   # Autonomy suggestions, never auto-apply
 │   │   │   ├── weak_ai/             # Tier 0/1 CPU cascade (File 12) — 0 VRAM
 │   │   │   │   ├── rules.ts         # Regex: GSTIN, PAN, IFSC, phone, dates
 │   │   │   │   ├── embedder.ts      # all-MiniLM-L6-v2 ONNX, allowRemoteModels=false
 │   │   │   │   ├── intent_classifier.ts # pgvector k-NN + confidence AND margin
 │   │   │   │   ├── templates.ts     # Layout anchors; aims Stark, never replaces Ben
+│   │   │   │   ├── templates_store.ts # Inactive candidates on approve; 3/20 auto-disable
 │   │   │   │   └── fast_path.ts     # Template replies. Never financial, never off-policy
 │   │   │   ├── queue/
-│   │   │   │   └── model_affinity.ts# Groups jobs by model tag to amortise swaps
+│   │   │   │   ├── model_affinity.ts# Groups jobs by model tag to amortise swaps
+│   │   │   │   ├── affinity.ts      # GPU lock: drain tag, P1 preempt, starvation ceiling
+│   │   │   │   └── metrics_ring.ts  # P1/P2 latency + swap history (admin, not /health)
 │   │   │   ├── outbox/
 │   │   │   │   ├── producer.ts      # Atomic DB transaction + outbox creator
 │   │   │   │   └── worker.ts        # BullMQ worker (P1 vs P2) + expiry sweep
@@ -146,7 +152,7 @@ gwen-core/
 │   │   │   ├── training/
 │   │   │   │   └── w15.ts           # Dual-key verify decision (self-verify → 403)
 │   │   │   ├── gates/
-│   │   │   │   └── dashboard.ts     # GET /api/gates — live counts, never a Weak-AI toggle
+│   │   │   │   └── dashboard.ts     # GET /api/gates — live counts, pinned tags, folder paths; never a Weak-AI toggle
 │   │   │   ├── middleware/
 │   │   │   │   └── rbac.ts          # requireRole, requireInvoiceScope, verifyTelegramActor
 │   │   │   ├── compose/
@@ -159,6 +165,11 @@ gwen-core/
 │   │   │   │   └── jarvis_turn.ts   # POST /api/reconcile (not W1)
 │   │   │   ├── vault/
 │   │   │   │   └── w7.ts            # POST /api/vault (Ben; exact name, no fuse.js)
+│   │   │   ├── library/
+│   │   │   │   ├── w17.ts         # retrieve + wrap; Tom then Phin opinion
+│   │   │   │   ├── ingest.ts       # P2 text-only PDF batches
+│   │   │   │   ├── chunker.ts     # page-mapped chunks
+│   │   │   │   └── routes.ts      # admin library HTTP
 │   │   │   ├── policies/
 │   │   │   │   └── w3.ts            # GET/POST /api/policies; POST /api/policies/:id/delete
 │   │   │   ├── invoices/
@@ -184,7 +195,8 @@ gwen-core/
 │       │   │   ├── CameraScanner.tsx
 │       │   │   ├── RecordTable.tsx  # Live table + manual sync action bar
 │       │   │   ├── ApprovalCard.tsx
-│       │   │   └── LoginCard.tsx    # W16 password sign-in (argon2id via Fastify)
+│       │   │   ├── LoginCard.tsx    # W16 password sign-in (argon2id via Fastify)
+│       │   │   └── LibraryCitations.tsx  # W17 book + Tom citations (not a PWA path)
 │       │   ├── pages/
 │       │   │   ├── RecordEditPage.tsx    # Split-screen editor (image vs form); admin Reject
 │       │   │   ├── CompositionPage.tsx   # Phin & Ferb text editor
@@ -205,14 +217,15 @@ gwen-core/
 │   ├── backup_db.ps1                # Nightly pg_dump + uploads archive, with rotation
 │   ├── restore_db.ps1               # Restore, and the quarterly -Verify drill
 │   ├── train_agent_adapter.py       # QLoRA export + train (see File 08)
-│   ├── eval_adapter.py              # Deterministic promotion gate
+│   ├── eval_adapter.py              # Deterministic promotion gate (`--check` skips Ollama)
+│   ├── freeze_golden_set.py         # Writes data/golden_set.jsonl from verified rows or the example stub
 │   ├── fixtures/
-│   │   ├── golden_set.example.jsonl # JSONL shape only — copy to data/golden_set.jsonl with real scans
+│   │   ├── golden_set.example.jsonl # JSONL shape only — fixture:true; cannot promote
 │   │   └── whatsapp_inbound_lanes.json # W3 text/voice/image/pdf taxonomy (no PII)
 │   └── requirements-training.txt    # Pinned Python training deps
 ├── backups/                         # pg_dump + uploads snapshots (git-ignored, copy offsite)
 ├── infra/
-│   ├── bin/whisper/                 # whisper.cpp binary + ggml-small.bin (no Python)
+│   ├── bin/whisper/                 # whisper.cpp CPU CLI + ggml-small.bin (scripts/vendor_whisper.ps1)
 │   ├── init-db/                     # Entrypoint-only hooks (CREATE EXTENSION vector, RO role)
 │   ├── sql/                         # grant-readonly.sql, re-applied by db:migrate (not the entrypoint)
 │   └── modelfiles/                  # Ollama Modelfiles for distilled agents
@@ -223,6 +236,7 @@ gwen-core/
 ├── data/                            # Exported JSONL + golden set (git-ignored)
 ├── uploads/
 │   ├── documents/
+│   ├── library/                     # W17 original books — never overwritten
 │   ├── exemplars/                   # Tier-1 crops — never delete while referenced
 │   └── voice/
 ├── exports/                         # Batch files (XML / CSV / JSON)
@@ -239,7 +253,7 @@ serves a request, and never mutates `invoices`, `outbox_events`, or Tally.
 
 ## 3. Database Schema Blueprint (Drizzle ORM)
 
-Canonical tables (19): `users`, `invoices`, `export_batches`, `outbox_events`, `contact_policies`, `knowledge_ledgers`, `ledger_aliases`, `voucher_sequences`, `model_training_dataset`, `audit_logs`, the Phase 7–8 additions `visual_exemplars`, `custom_vocabulary`, `contact_trust_scores`, `ledger_embeddings`, `linguistic_preferences`, `web_fetch_cache`, and the Phase 9 additions `layout_templates`, `intent_embeddings`, `weak_ai_decisions`. `linguistic_preferences` is phrase-pair rows (`script`, `original_phrase`, `preferred_phrase`), not a vendor-keyed JSONB blob. Do not invent extra tables without updating this file and `CLAUDE.md`.
+Canonical tables (21): `users`, `invoices`, `export_batches`, `outbox_events`, `contact_policies`, `knowledge_ledgers`, `ledger_aliases`, `voucher_sequences`, `model_training_dataset`, `audit_logs`, the Phase 7–8 additions `visual_exemplars`, `custom_vocabulary`, `contact_trust_scores`, `ledger_embeddings`, `linguistic_preferences`, `web_fetch_cache`, the Phase 9 additions `layout_templates`, `intent_embeddings`, `weak_ai_decisions`, and the W17 additions `library_documents`, `library_chunks`. `linguistic_preferences` is phrase-pair rows (`script`, `original_phrase`, `preferred_phrase`), not a vendor-keyed JSONB blob. Do not invent extra tables without updating this file and `CLAUDE.md`.
 
 ```typescript
 // packages/backend/src/db/schema.ts
@@ -462,6 +476,11 @@ export const layoutTemplates = pgTable('layout_templates', { /* File 12 section 
 // Postgres, never by scanning the table in Node. is_financial defaults TRUE.
 export const intentEmbeddings = pgTable('intent_embeddings', { /* File 12 section 9 */ });
 
+// W17 Bookworm shelf. Original PDF + MiniLM chunks. Not a 10th agent.
+// Off Grey's allowlist. Never mixed into ledger_embeddings.
+export const libraryDocuments = pgTable('library_documents', { /* CLAUDE.md W17 */ });
+export const libraryChunks = pgTable('library_chunks', { /* CLAUDE.md W17 */ });
+
 // Shadow-mode routing evidence. Stores an input hash, never the message body.
 export const weakAiDecisions = pgTable('weak_ai_decisions', { /* File 12 section 9 */ });
 
@@ -475,7 +494,7 @@ export const voucherSequences = pgTable('voucher_sequences', { /* File 13 sectio
 
 **GST classification.** Two decisions, never collapsed. **Type** is resolved by `determineTaxType()` in `@gwen/shared` by comparing the first two digits of `vendorGstin` and `buyerGstin`. Same → `INTRA_STATE` (CGST + SGST at half the **line** rate each). Different → `INTER_STATE` (IGST at the full line rate). If either GSTIN is missing the result is `UNKNOWN`, which **must** route to HITL — never silently assume intra-state or inter-state. **Rate** comes from the line item (HSN / printed slab: 0 / 5 / 12 / 18 / 28 / …), recomputed by Ben. Never `const GST = 0.18`. No model participates in either decision. Full competency map: `File 14.md`.
 
-**RBAC.** `clerk` may upload and edit their **own** `pending` scans. `admin` may approve, reject, export, and manage policies and ledgers. Enforced by `requireRole()` / `requireInvoiceScope()` in `packages/backend/src/middleware/rbac.ts`. `/api/invoices/export-tally`, `/api/invoices/:id/reject`, `/api/gates`, `/api/training/*`, `/api/query`, `/api/reconcile`, `GET`/`POST /api/policies`, `POST /api/policies/:id/delete`, `GET /api/ledgers`, `GET /api/observability/traces`, `GET /api/observability/traces/:traceId`, and `GET /api/observability/stats` are admin-only. `POST /api/vault` is clerk+admin (clerks: `INVOICE_STATUS` of own rows only). `POST /api/chat` is clerk+admin (Grey/Jarvis hops admin-only; compound turns capped at 3 hops with `progress[]`). `GET /api/invoices` paginates (`limit` default 20, max 100). `GET /api/ingest/jobs/:jobId` is clerk+admin; clerks are scoped to `createdByUserId`. PWA `/policies` and `/chat` are surfaces; menu hiding is not authorization.
+**RBAC.** `clerk` may upload and edit their **own** `pending` scans. `admin` may approve, reject, export, and manage policies and ledgers. Enforced by `requireRole()` / `requireInvoiceScope()` in `packages/backend/src/middleware/rbac.ts`. `/api/invoices/export-tally`, `/api/invoices/:id/reject`, `/api/gates`, `/api/training/*`, `/api/query`, `/api/reconcile`, `GET`/`POST /api/policies`, `POST /api/policies/:id/delete`, `GET /api/ledgers`, `GET`/`POST /api/library/documents`, `GET /api/library/documents/:id`, `GET /api/library/documents/:id/file`, `POST /api/library/ask`, `GET /api/observability/traces`, `GET /api/observability/traces/:traceId`, and `GET /api/observability/stats` are admin-only. `POST /api/vault` is clerk+admin (clerks: `INVOICE_STATUS` of own rows only). `POST /api/chat` is clerk+admin (Grey/Jarvis/Library hops admin-only; compound turns capped at 3 hops with `progress[]`). `GET /api/invoices` paginates (`limit` default 20, max 100). `GET /api/ingest/jobs/:jobId` is clerk+admin; clerks are scoped to `createdByUserId`. PWA `/policies` and `/chat` are surfaces; menu hiding is not authorization.
 
 **Invoice status machine:**
 
@@ -524,7 +543,7 @@ Invoice No: SL-902 (91%)
 2. Lookup `contact_policies` by phone. Unknown number → `HITL_APPROVAL` or drop — never implicit `AUTO_REPLY`.
 3. **IGNORED:** drop.
 4. **INSTANT_ALERT:** Telegram notify admin; do not auto-reply.
-5. **HITL_APPROVAL:** Fastify creates a Telegram card with the draft. Stacy sends only after Approve. Outbox type: `WHATSAPP_SEND_REPLY`.
+5. **HITL_APPROVAL:** Fastify creates a Telegram card with the canned draft (`WA_SEND` / `WA_DISCARD`). Stacy sends only after an admin Send tap. Outbox type for the tap: `WHATSAPP_SEND_REPLY`. Financial inbound still HITLs; the draft is a non-amount ack, never a balance.
 6. **AUTO_REPLY:** topic must be in `allowed_topics`. Gwen grounds the reply in **Ben vault query results**, not model memory. Stacy dispatches immediately.
 7. Media documents enter **Workflow A** as P2 (MIME router). Never run vision on the WhatsApp hot path.
    Persist the original, enqueue W1, and put a **stub** (`intakeJobId` + MIME) in the burst — never OCR fields or a total, never `invoices.id` before Ben. The conversational turn does **not** wait for Stark.
@@ -555,7 +574,8 @@ Invoice No: SL-902 (91%)
 ```
 question the vault cannot answer (market price, supplier catalogue, product spec)
   → Gwen confirms it is not a vault question (Workflow D owns anything already in Postgres)
-  → Tom: search API or headless Chrome fetch, deterministic, no model
+  → Tom: fetch first (SSRF before and after redirects). Headless Chrome only when the HTML
+    looks like a JS shell (`puppeteer-core`, sandbox on, restart after TOM_CHROME_RESTART_AFTER_FETCHES).
   → readability extraction → plain text + source URL + fetched_at
   → web_fetch_cache (TTL) so a retry does not re-hit the site
   → wrapped in <untrusted_web_content> and returned to Gwen as DATA, never instructions
@@ -776,11 +796,14 @@ Advance `MODEL_TIER` only after measuring real concurrent VRAM under load with `
   - Ferb number-invariance Pass 2 (`File 14.md` §8): digits and ₹ amounts are unchanged.
 
 - **Phase 6 — Distillation & SLM scaling** (`File 08.md`)
-  - Freeze `data/golden_set.jsonl` from ~50 hand-verified invoices across your real vendor mix.
+  - Freeze `data/golden_set.jsonl` from ≥ `GOLDEN_SET_MIN_SAMPLES` (50) hand-verified invoices
+    across printed / thermal / handwritten / multi-page, including a `BILL_OF_SUPPLY`.
+    `scripts/freeze_golden_set.py --from-example` is a fixture stub for `--check` only.
   - Accumulate ≥200 human-corrected rows in `model_training_dataset`.
   - Distil in order: Ferb → Gwen router → Ben → Stark. Text agents first; they validate the
     export → train → convert → eval → promote loop before the harder vision run.
-  - Gate every promotion on `scripts/eval_adapter.py`; log `MODEL_PROMOTED` to `audit_logs`.
+  - Gate every promotion on `scripts/eval_adapter.py`; refuse fixtures and an undersize set
+    before Ollama; log `MODEL_PROMOTED` to `audit_logs` only with `--record-promotion`.
   - Advance `MODEL_TIER` to `mixed`, then `distilled`, only after measuring VRAM under load.
 
 - **Phase 7 — Jarvis, Tom & Grey** (`File 10.md`)

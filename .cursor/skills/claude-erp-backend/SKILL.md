@@ -29,6 +29,7 @@ The folder name `claude-erp-backend` is historical. This is **Gwen** (Fastify + 
 - Intake: magic bytes (`file-type`), not extension. Grey: `sql_guard` then Ben on `gwen_readonly`.
 - Telegram cards: `telegram-hitl`. Grounding: `gwen-grounding`.
 - W3 admin allowlist: `GET`/`POST /api/policies`, `POST /api/policies/:id/delete`. Not WhatsApp send.
+- W17 admin library: `GET`/`POST /api/library/documents`, `GET /api/library/documents/:id`, `GET /api/library/documents/:id/file`, `POST /api/library/ask`. Not a 10th agent.
 
 ## Forbidden
 

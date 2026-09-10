@@ -1,0 +1,72 @@
+- generic [ref=f3e4]:
+  - banner [ref=f3e5]:
+    - generic [ref=f3e6]:
+      - heading "Gwen Control" [level=4] [ref=f3e7]
+      - generic [ref=f3e8]:
+        - button "bulb Dark" [ref=f3e10] [cursor=pointer]:
+          - img "bulb" [ref=f3e12]
+          - generic [ref=f3e15]: Dark
+        - button "Link Telegram" [ref=f3e17] [cursor=pointer]
+        - button "logout Sign out" [ref=f3e20] [cursor=pointer]:
+          - img "logout" [ref=f3e22]
+          - generic [ref=f3e25]: Sign out
+    - menu [ref=f3e26]:
+      - menuitem [ref=f3e27] [cursor=pointer]:
+        - img "table" [ref=f3e28]
+        - text: Ledger Records
+      - menuitem [ref=f3e31] [cursor=pointer]:
+        - img "camera" [ref=f3e32]
+        - text: Ingest & Trace
+      - menuitem [ref=f3e35] [cursor=pointer]:
+        - img "bar-chart" [ref=f3e36]
+        - text: Analytics
+      - menuitem [ref=f3e39] [cursor=pointer]:
+        - img "edit" [ref=f3e40]
+        - text: Compose
+      - menuitem [ref=f3e43] [cursor=pointer]:
+        - img "comment" [ref=f3e44]
+        - text: Chat
+      - menuitem [ref=f3e49] [cursor=pointer]:
+        - img "database" [ref=f3e50]
+        - text: Grounding
+      - menuitem [disabled]:
+        - generic: More
+  - main [ref=f3e53]:
+    - generic [ref=f3e54]:
+      - heading "Ingest & live pipeline trace" [level=4] [ref=f3e56]
+      - generic [ref=f3e58]:
+        - text: Polls
+        - code [ref=f3e60]: GET /api/ingest/jobs/:jobId
+        - text: . Clerks only see their own jobs (Fastify 403 otherwise). Traces survive a refresh in this tab via sessionStorage. Approve still does not export to Tally.
+      - generic "Ingest lane legend" [ref=f3e62]:
+        - generic [ref=f3e63]: PDF_TEXT — born-digital PDF · cpu
+        - generic [ref=f3e65]: PDF_SCAN — raster PDF · Stark
+        - generic [ref=f3e67]: XLSX — exceljs · not Grey
+        - generic [ref=f3e69]: CSV — csv-parse
+        - generic [ref=f3e71]: VISION — image · Stark
+      - alert [ref=f3e74]:
+        - img "info-circle" [ref=f3e75]
+        - generic [ref=f3e78]:
+          - generic [ref=f3e79]: Server gates, not browser gates
+          - generic [ref=f3e80]: Page count (PDF_MAX_PAGES, default 20) and MIME are enforced after upload. A 30-page annex is a Telegram escalation, not a silent drop. This page never runs OCR or GST math.
+      - generic [ref=f3e85]:
+        - heading "Upload document" [level=4] [ref=f3e86]
+        - text: Camera photos, multi-page PDFs, xlsx, csv, and several images at once. The original file is stored; Fastify picks CPU vs vision from magic bytes, not the file extension. Each file is one W1 job — a PDF is not split in the browser. Do not downscale a photo here.
+        - button "Drop images, PDF, xlsx, or csv, or press Enter to browse" [ref=f3e87]:
+          - generic [ref=f3e89]:
+            - img "upload" [ref=f3e91]
+            - generic [ref=f3e94]: Drop images, PDF, xlsx, or csv here
+        - generic [ref=f3e97]:
+          - generic [ref=f3e98]: Camera
+          - switch "Back Front" [checked] [ref=f3e100] [cursor=pointer]:
+            - generic [ref=f3e102]:
+              - generic: Back
+              - generic: Front
+        - generic [ref=f3e103]:
+          - button "camera Open camera" [ref=f3e105] [cursor=pointer]:
+            - img "camera" [ref=f3e107]
+            - generic [ref=f3e110]: Open camera
+          - button "upload Browse or drop images, PDF, xlsx, or csv" [ref=f3e112] [cursor=pointer]:
+            - img "upload" [ref=f3e114]
+            - generic [ref=f3e117]: Browse or drop images, PDF, xlsx, or csv
+          - button "Android capture picker (back)" [ref=f3e119] [cursor=pointer]

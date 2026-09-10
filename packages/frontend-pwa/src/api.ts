@@ -3,14 +3,22 @@ import {
   GatesDashboardSchema,
   IngestJobStatusSchema,
   SessionMeSchema,
+  StacyQrSchema,
+  StacyStatusSchema,
+  LedgerSuggestionListSchema,
   TrainingUnverifiedListSchema,
   TrainingVerifyResultSchema,
+  WorkstationHealthSchema,
   type ApprovalStatus,
   type ExtractedInvoice,
   type GatesDashboard,
   type IngestJobStatus,
+  type LedgerSuggestion,
   type SessionMe,
+  type StacyQr,
+  type StacyStatus,
   type TrainingUnverifiedRow,
+  type WorkstationHealth,
 } from '@gwen/shared';
 
 /** Empty in Vite so `/api` and `/media` stay same-origin and hit the dev proxy. */
@@ -18,18 +26,41 @@ export const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '';
 
 export const DEFAULT_LEDGER_PAGE_SIZE = 8;
 
-const TOKEN_KEY = 'gwen.jwt';
+export const SESSION_TOKEN_KEY = 'gwen.jwt';
+
+const LEGACY_LOCAL_SESSION_KEYS = [
+  SESSION_TOKEN_KEY,
+  'jwt',
+  'token',
+  'gwen.token',
+  'gwen.session',
+] as const;
+
+function clearLegacyLocalStorageSession(): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    for (const key of LEGACY_LOCAL_SESSION_KEYS) {
+      localStorage.removeItem(key);
+    }
+  } catch {
+    /* private mode */
+  }
+}
 
 export function getSessionToken(): string | null {
-  return sessionStorage.getItem(TOKEN_KEY);
+  clearLegacyLocalStorageSession();
+  if (typeof sessionStorage === 'undefined') return null;
+  return sessionStorage.getItem(SESSION_TOKEN_KEY);
 }
 
 export function setSessionToken(token: string): void {
-  sessionStorage.setItem(TOKEN_KEY, token);
+  clearLegacyLocalStorageSession();
+  sessionStorage.setItem(SESSION_TOKEN_KEY, token);
 }
 
 export function clearSessionToken(): void {
-  sessionStorage.removeItem(TOKEN_KEY);
+  clearLegacyLocalStorageSession();
+  sessionStorage.removeItem(SESSION_TOKEN_KEY);
 }
 
 export function authHeaders(extra?: Record<string, string>): Record<string, string> {
@@ -257,6 +288,15 @@ export async function fetchInvoice(id: string): Promise<LedgerInvoice> {
   return coerceLedger(await res.json());
 }
 
+export async function fetchLedgerSuggestions(id: string): Promise<LedgerSuggestion[]> {
+  const res = await fetch(`${API_BASE}/api/invoices/${encodeURIComponent(id)}/ledger-suggestions`, {
+    headers: authHeaders(),
+  });
+  if (!res.ok) return [];
+  const parsed = LedgerSuggestionListSchema.safeParse(await res.json().catch(() => null));
+  return parsed.success ? parsed.data.suggestions : [];
+}
+
 export async function fetchIngestJob(jobId: string): Promise<IngestJobStatus> {
   const res = await fetch(`${API_BASE}/api/ingest/jobs/${encodeURIComponent(jobId)}`, {
     headers: authHeaders(),
@@ -282,6 +322,35 @@ export async function fetchGatesDashboard(): Promise<GatesDashboard> {
   }
   if (!res.ok) throw new Error(await readError(res, 'Could not load gates dashboard'));
   return GatesDashboardSchema.parse(await res.json());
+}
+
+export async function fetchWorkstationHealth(): Promise<WorkstationHealth> {
+  const res = await fetch(`${API_BASE}/health`);
+  if (!res.ok) throw new Error('Health endpoint did not respond.');
+  return WorkstationHealthSchema.parse(await res.json());
+}
+
+export async function fetchStacyStatus(): Promise<StacyStatus> {
+  const res = await fetch(`${API_BASE}/api/stacy/status`, { headers: authHeaders() });
+  if (res.status === 403) throw new Error('WhatsApp session status is admin-only.');
+  if (res.status === 401) {
+    clearSessionToken();
+    throw new Error('Session expired. Sign in again.');
+  }
+  if (!res.ok) throw new Error(await readError(res, 'Could not read Stacy status'));
+  return StacyStatusSchema.parse(await res.json());
+}
+
+export async function fetchStacyQr(): Promise<StacyQr | null> {
+  const res = await fetch(`${API_BASE}/api/stacy/qr`, { headers: authHeaders() });
+  if (res.status === 404) return null;
+  if (res.status === 403) throw new Error('WhatsApp QR is admin-only.');
+  if (res.status === 401) {
+    clearSessionToken();
+    throw new Error('Session expired. Sign in again.');
+  }
+  if (!res.ok) throw new Error(await readError(res, 'Could not read Stacy QR'));
+  return StacyQrSchema.parse(await res.json());
 }
 
 export async function fetchTrainingUnverified(): Promise<TrainingUnverifiedRow[]> {
@@ -315,4 +384,4 @@ export async function verifyTrainingRow(id: string): Promise<void> {
   TrainingVerifyResultSchema.parse(data);
 }
 
-export type { GatesDashboard, IngestJobStatus, SessionMe, TrainingUnverifiedRow };
+export type { GatesDashboard, IngestJobStatus, SessionMe, StacyQr, StacyStatus, TrainingUnverifiedRow, WorkstationHealth };

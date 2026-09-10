@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
-  App,
+  App as AntdApp,
   Button,
   Card,
   Col,
@@ -70,7 +70,7 @@ function formatEditedAt(value: Date | string): string {
 }
 
 export function TrainingReviewPage() {
-  const { notification, message } = App.useApp();
+  const { notification, message } = AntdApp.useApp();
   const [rows, setRows] = useState<TrainingUnverifiedRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<TrainingUnverifiedRow | null>(null);

@@ -23,12 +23,12 @@ function burst(contactKey: string, body: string) {
 function ports(policy: InboundContactPolicy): BurstDispatchPorts & {
   alerts: string[];
   replies: Array<{ phone: string; text: string }>;
-  hitl: Array<{ contactKey: string; financial: boolean }>;
+  hitl: Array<{ contactKey: string; financial: boolean; recipientPhone: string }>;
   audits: string[];
 } {
   const alerts: string[] = [];
   const replies: Array<{ phone: string; text: string }> = [];
-  const hitl: Array<{ contactKey: string; financial: boolean }> = [];
+  const hitl: Array<{ contactKey: string; financial: boolean; recipientPhone: string }> = [];
   const audits: string[] = [];
   return {
     alerts,
@@ -45,7 +45,11 @@ function ports(policy: InboundContactPolicy): BurstDispatchPorts & {
       audits.push('WHATSAPP_AUTO_REPLY_QUEUED');
     },
     queueHitl: async (input) => {
-      hitl.push({ contactKey: input.contactKey, financial: input.financial });
+      hitl.push({
+        contactKey: input.contactKey,
+        financial: input.financial,
+        recipientPhone: input.recipientPhone,
+      });
       audits.push('WHATSAPP_HITL_QUEUED');
     },
   };
@@ -200,7 +204,21 @@ describe('dispatchBurst', () => {
     assert.equal(fake.replies.length, 0);
     assert.equal(fake.hitl.length, 1);
     assert.equal(fake.hitl[0].financial, true);
+    assert.equal(fake.hitl[0].recipientPhone, '+919876543210');
     assert.deepEqual(fake.audits, ['WHATSAPP_HITL_QUEUED']);
+  });
+
+  it('HITLs when weak-AI marks the intent financial even on AUTO_REPLY', async () => {
+    const fake = ports({
+      policyType: 'AUTO_REPLY',
+      allowedTopics: ['hours'],
+      contactName: 'Desk',
+    });
+    fake.routeWeakAi = async () => ({ top1Financial: true });
+    const action = await dispatchBurst(burst('+919876543210', 'shop hours today'), fake);
+    assert.equal(action, 'hitl');
+    assert.equal(fake.replies.length, 0);
+    assert.equal(fake.hitl[0]?.financial, true);
   });
 
   it('joins voice transcripts into the burst text without OCR totals', () => {

@@ -251,17 +251,25 @@ and W15 `TrainingReviewPage` for admins. Magic-link Edit in PWA is unchanged (15
 
 ## P2 — Hardening.
 
-### 11. No health, metrics, or queue-depth visibility — PARTLY RESOLVED by `File 13` §6
+### 11. No health, metrics, or queue-depth visibility — RESOLVED (2026-09-10)
 
-`Important notes we miss.md` (since deleted — see §23) said to defer OCR when queue depth exceeds
-3, but nothing exposed the depth. That rule now lives in `CLAUDE.md` §8. `File 13` §6 specifies
-`GET /health` with per-dependency status (Postgres, Redis,
-Ollama, WhatsApp session), P1/P2 queue depth, and the count of `outbox_events` where
-`status='failed' AND alerted_at IS NULL`.
+`GET /health` is the now-snapshot (P1/P2 depth, dead letters, affinity swaps/jobs).
+`GET /api/observability/metrics` (admin) is the **history**: rolling P1/P2 p50/p95 and
+`swapsPerJob` for affinity-window tuning. The Gates page shows the same summary. Not a
+public Prometheus scrape; not on the Cloudflare tunnel catch-all.
 
-**Still open:** `GET /metrics` with *history* — P1/P2 latency over time and a model-swap counter.
-`File 13`'s checks answer "is it broken now"; nothing yet answers "is it getting worse", which is
-what the affinity-window tuning in `CLAUDE.md` §8 actually needs.
+### 14. Cloudflare tunnel exposure is undefined — RESOLVED (2026-09-10)
+
+`infra/cloudflared.ingress.example.yml` publishes only `/webhooks/telegram` and the PWA
+preview host. Catch-all is `http_status:404`. Ollama, Tally, Postgres, Redis, and a
+full-Fastify hostname (which would include `/api/invoices/export-tally`) stay off the tunnel.
+
+### 15. Windows service persistence is mentioned but not specified — RESOLVED (2026-09-10)
+
+`File 01.md` §4: NSSM service `GwenPM2`, `scripts/install-nssm.ps1`,
+`scripts/start-pm2-service.ps1`. Start order is Docker Desktop -> healthy
+`gwen-postgres`/`gwen-redis` -> PM2 `--no-daemon`. `AppStopMethodConsole 8000` matches
+`kill_timeout`.
 
 ### 12. No test strategy for the money path
 
@@ -281,22 +289,6 @@ already carried in `CLAUDE.md` in more precise form — §8 (VRAM and model affi
 persistence via NSSM), W15 (training data quality), §11 (RBAC) — so keeping a second copy
 created a file that could drift from law without anyone noticing. Deleted instead. §23 records
 the check that nothing unique was lost.
-
-### 14. Cloudflare tunnel exposure is undefined — PARTLY RESOLVED by `File 13` §6
-
-A boot-time `getWebhookInfo` check now detects a stale tunnel URL, a recent `last_error_date`, and
-a high `pending_update_count`, which was the failure that actually bites: Telegram posting
-approvals into the void while the bot and the backend both look healthy. Still open, and it is
-the original point:
-
-The topology shows a public tunnel to the Telegram webhook and the PWA. No file states which
-routes are public. The tunnel must expose **only** `/webhooks/telegram` and the PWA static
-bundle — never `/api/invoices/export-tally`, never Drizzle Studio, never Ollama on 11434.
-
-### 15. Windows service persistence is mentioned but not specified
-
-`CLAUDE.md` §8 says use NSSM. No file contains the actual commands, service names, or start
-order (Docker must be healthy before PM2 starts the backend). Add this to `File 01.md`.
 
 ---
 

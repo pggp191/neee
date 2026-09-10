@@ -9,7 +9,7 @@ import { sendTelegramPhotoPng } from '../telegram/bot_api.js';
 import { ingestWaMediaBuffer } from '../stacy_live/media_ingest.js';
 import { QrSessionWatcher } from '../stacy_live/qr_service.js';
 import { StacySessionManager } from '../stacy_live/session_manager.js';
-import { outboundJitterMs } from '../stacy_live/stacy_manager.js';
+import { sendWhatsAppSequentially } from '../stacy_live/stacy_manager.js';
 import { BurstCoalescer, ioredisBurstClient } from './stacy_burst.js';
 import { dispatchBurst as dispatchInboundBurst, evaluatePolicy } from '../stacy_live/policy_evaluator.js';
 
@@ -72,9 +72,7 @@ export class StacyCommsAgent {
   }
 
   public static async sendWithJitter(jid: string, text: string): Promise<void> {
-    const delayMs = outboundJitterMs();
-    await new Promise((resolve) => setTimeout(resolve, delayMs));
-    await StacySessionManager.sendText(jid, text);
+    await sendWhatsAppSequentially(jid, text);
   }
 
   public static async ingestItem(contactKey: string, item: InboundBurstItem): Promise<void> {

@@ -241,7 +241,8 @@ Readable: `invoices`, `knowledge_ledgers`, `ledger_aliases`, `contact_policies`,
 `export_batches`, `voucher_sequences`, `audit_logs`, `model_training_dataset`.
 
 Never readable, at any role: `users` (contains `password_hash`), `outbox_events` (contains
-message bodies in flight), `intent_embeddings`, `ledger_embeddings`, `visual_exemplars`.
+message bodies in flight), `intent_embeddings`, `ledger_embeddings`, `library_documents`,
+`library_chunks`, `visual_exemplars`.
 Grey has no reason to run HNSW or read handwriting crops, and an allowlist is only as good
 as the things left off it. Unbounded vector search is a W14 Fastify query with `LIMIT 2` and
 `SET LOCAL statement_timeout`, not a Grey draft.
@@ -260,7 +261,7 @@ and `ON_ERROR_STOP=1` would abort first boot.
 SELECT tables are: `invoices`, `knowledge_ledgers`, `ledger_aliases`,
 `contact_policies`, `export_batches`, `voucher_sequences`, `audit_logs`,
 `model_training_dataset`. Never `users`, `outbox_events`, `intent_embeddings`,
-or `ledger_embeddings`. Never `ALTER DEFAULT PRIVILEGES`.
+`ledger_embeddings`, `library_documents`, or `library_chunks`. Never `ALTER DEFAULT PRIVILEGES`.
 
 Ben opens a separate pool for this role and runs every generated query inside
 `BEGIN … ROLLBACK`, regardless of outcome.
@@ -383,7 +384,9 @@ TOM_MAX_CONTENT_CHARS=20000
 TOM_FETCH_TIMEOUT_MS=15000
 TOM_MIN_REQUEST_INTERVAL_MS=2000
 TOM_CACHE_TTL_MINUTES=1440
+TOM_CHROME_PATH=
 TOM_CHROME_RESTART_AFTER_FETCHES=50
+TOM_JS_MIN_CHARS=200
 
 # --- Grey (SQL drafting) ---
 MODEL_CODER=qwen2.5-coder:7b
@@ -392,7 +395,8 @@ SQL_GUARD_TIMEOUT_MS=5000
 DATABASE_URL_READONLY=postgresql://gwen_readonly:<pw>@127.0.0.1:5432/gwen_erp
 
 # --- Voice ---
-WHISPER_BIN_PATH=./infra/bin/whisper/main.exe
+WHISPER_BIN_PATH=./infra/bin/whisper/whisper.exe
+FFMPEG_BIN_PATH=./infra/bin/whisper/ffmpeg.exe
 WHISPER_MODEL_PATH=./infra/bin/whisper/ggml-small.bin
 WHISPER_MIN_CONFIDENCE=0.60
 WHISPER_TIMEOUT_MS=60000

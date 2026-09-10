@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { eq, inArray, sql } from 'drizzle-orm';
 import {
   InboundBurstSchema,
@@ -8,7 +9,11 @@ import {
 import { db } from '../db/client.js';
 import { auditLogs, contactPolicies, outboxEvents } from '../db/schema.js';
 import { sendDirectTelegramAlert } from '../telegram/bot_api.js';
+import { buildWhatsAppHitlText } from '../telegram/card_templates.js';
+import { proposeWhatsAppHitlDraft } from '../telegram/wa_hitl.js';
 import { assertJsonbObject } from '../utils/jsonb.js';
+import { hintWeakAiBurst } from '../weak_ai/intent_classifier.js';
+import { routeAfterWeakAi } from '../weak_ai/fast_path.js';
 
 export type StacyDispatchAction = 'drop' | 'instant_alert' | 'auto_reply' | 'hitl';
 
@@ -122,8 +127,12 @@ export function burstPlainText(burst: InboundBurst): string {
     .join('\n');
 }
 
+export type WeakAiBurstHint = { top1Financial: boolean };
+
 export type BurstDispatchPorts = {
   evaluatePolicy: typeof evaluatePolicy;
+  /** W14 route hint. Default is slow-path (no classifier answer). */
+  routeWeakAi?: (text: string) => Promise<WeakAiBurstHint>;
   sendInstantAlert: (input: {
     text: string;
     contactKey: string;
@@ -140,6 +149,8 @@ export type BurstDispatchPorts = {
     text: string;
     itemCount: number;
     financial: boolean;
+    recipientPhone: string;
+    hasDocumentStub: boolean;
   }) => Promise<void>;
 };
 
@@ -188,14 +199,34 @@ async function defaultQueueHitl(input: {
   text: string;
   itemCount: number;
   financial: boolean;
+  recipientPhone: string;
+  hasDocumentStub: boolean;
 }): Promise<void> {
-  const metadata = { itemCount: input.itemCount, financial: input.financial };
+  const actionId = randomUUID();
+  const draftReply = proposeWhatsAppHitlDraft({
+    contactName: input.contactName,
+    inboundText: input.text,
+    financial: input.financial,
+    hasDocumentStub: input.hasDocumentStub,
+  });
+  const whatsAppHitl = {
+    actionId,
+    recipientPhone: input.recipientPhone,
+    contactName: input.contactName,
+    inboundText: input.text.slice(0, 800),
+    draftReply,
+    financial: input.financial,
+  };
+  const metadata = { itemCount: input.itemCount, financial: input.financial, actionId };
   assertJsonbObject(metadata, 'auditLogs.metadata');
   await db.transaction(async (tx) => {
     await tx.insert(outboxEvents).values({
+      id: actionId,
       eventType: 'TELEGRAM_ALERT',
       payload: {
-        message: `WhatsApp HITL draft from ${input.contactName}:\n${input.text.slice(0, 800) || '(media stubs only — W1 will follow)'}`,
+        message: buildWhatsAppHitlText(whatsAppHitl),
+        entityId: actionId,
+        whatsAppHitl,
       },
       status: 'queued',
       nextRetryAt: sql`NOW()`,
@@ -231,23 +262,24 @@ export async function dispatchBurst(
   const policyPhone = isGroup ? contactKey : `+${phone.replace(/^\+/, '')}`;
   const text = burstPlainText(parsed);
   const policy = await ports.evaluatePolicy(policyPhone, isGroup);
-  const action = decideStacyDispatch({
-    policyType: policy.policyType,
-    allowedTopics: policy.allowedTopics,
-    text,
-    isGroup,
-  });
-
-  if (action === 'drop') return action;
-
-  if (action === 'instant_alert') {
+  if (policy.policyType === 'IGNORED') return 'drop';
+  if (policy.policyType === 'INSTANT_ALERT') {
     await ports.sendInstantAlert({
       text: `🚨 *WhatsApp instant alert*\nContact: ${policy.contactName}\n${text.slice(0, 500)}`,
       contactKey,
       contactName: policy.contactName,
     });
-    return action;
+    return 'instant_alert';
   }
+
+  const weak = await (ports.routeWeakAi ?? hintWeakAiBurst)(text);
+  const action = routeAfterWeakAi({
+    policyType: policy.policyType,
+    allowedTopics: policy.allowedTopics,
+    text,
+    isGroup,
+    top1Financial: weak.top1Financial,
+  });
 
   if (action === 'auto_reply') {
     await ports.queueAutoReply({
@@ -263,7 +295,9 @@ export async function dispatchBurst(
     contactName: policy.contactName,
     text,
     itemCount: parsed.items.length,
-    financial: isFinancialIntentText(text),
+    financial: isFinancialIntentText(text) || weak.top1Financial,
+    recipientPhone: policyPhone,
+    hasDocumentStub: parsed.items.some((item) => item.kind === 'document'),
   });
   return action;
 }

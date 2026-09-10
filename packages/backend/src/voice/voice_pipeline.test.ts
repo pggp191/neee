@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { mkdtemp, writeFile, rm, access } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
@@ -15,6 +16,7 @@ import {
   isVoiceVocabCategory,
   isWhatsAppVoiceSource,
   parseVoiceWhisperJson,
+  timedOutWhisperTranscript,
   unlinkVoiceTemps,
   WHISPER_MAX_CONCURRENCY,
   WHISPER_PROMPT_MAX_TOKENS,
@@ -115,5 +117,21 @@ describe('voice_pipeline W10', () => {
     });
     assert.equal(job.sourcePath.endsWith('.ogg'), true);
     assert.deepEqual(job.extraTerms, ['Sharma Logistics']);
+  });
+
+  it('returns an empty timed-out transcript (never an approval)', () => {
+    const timed = timedOutWhisperTranscript('./uploads/voice/corrupt.ogg');
+    assert.equal(timed.timedOut, true);
+    assert.equal(timed.transcript, '');
+    assert.equal(timed.uncertain, true);
+  });
+
+  it('tree-kills hung ffmpeg/whisper with taskkill /T /F on Windows', () => {
+    const src = readFileSync(new URL('./process_manager.ts', import.meta.url), 'utf8');
+    assert.match(src, /taskkill/);
+    assert.match(src, /'\/T'/);
+    assert.match(src, /'\/F'/);
+    assert.match(src, /execFileTracked/);
+    assert.equal(src.includes('detached: true'), false);
   });
 });

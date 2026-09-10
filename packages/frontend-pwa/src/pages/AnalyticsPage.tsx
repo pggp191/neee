@@ -14,12 +14,12 @@ import {
   Typography,
 } from 'antd';
 import { FundOutlined, ReloadOutlined } from '@ant-design/icons';
+import { formatInr } from '@gwen/shared';
 import { sessionRole, fetchAllInvoicesForAnalytics, type LedgerInvoice } from '../api.js';
 import {
   availableFinancialYears,
   buildAnalyticsModel,
   defaultFinancialYear,
-  formatSpend,
   fySelectLabel,
   invoicesForFy,
   type CountPoint,
@@ -203,7 +203,7 @@ export function AnalyticsPage() {
       <Row gutter={[16, 16]}>
         <Col xs={24} sm={12} lg={8}>
           <Card>
-            <Statistic title="Approved + exported spend" value={formatSpend(model.spendTotal)} />
+            <Statistic title="Approved + exported spend" value={formatInr(model.spendTotal)} />
           </Card>
         </Col>
         <Col xs={24} sm={12} lg={8}>
@@ -260,7 +260,7 @@ export function AnalyticsPage() {
         </Col>
         <Col xs={24} sm={12} lg={8}>
           <Card>
-            <Statistic title="UNKNOWN tax spend (HITL)" value={formatSpend(model.unknownTaxSpend)} />
+            <Statistic title="UNKNOWN tax spend (HITL)" value={formatInr(model.unknownTaxSpend)} />
           </Card>
         </Col>
       </Row>
@@ -271,12 +271,12 @@ export function AnalyticsPage() {
             <Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>
               1 April – 31 March from the invoice date. An invoice dated 31 March is the prior FY.
             </Text>
-            <BarChart points={model.fiscalYears} valueLabel={formatSpend} />
+            <BarChart points={model.fiscalYears} valueLabel={formatInr} />
           </Card>
         </Col>
         <Col xs={24} lg={12}>
           <Card title="Monthly spend (invoice date)">
-            <BarChart points={model.monthly} valueLabel={formatSpend} />
+            <BarChart points={model.monthly} valueLabel={formatInr} />
           </Card>
         </Col>
       </Row>
@@ -288,12 +288,12 @@ export function AnalyticsPage() {
               Line totals grouped by the slab Stark/CPU read (0 / 5 / 12 / 18 / 28). A missing rate
               is unread (HITL), not 18% and not 0%.
             </Text>
-            <BarChart points={model.gstSlabs} valueLabel={formatSpend} />
+            <BarChart points={model.gstSlabs} valueLabel={formatInr} />
           </Card>
         </Col>
         <Col xs={24} lg={12}>
           <Card title="CGST+SGST vs IGST">
-            <BarChart points={model.taxSplit} valueLabel={formatSpend} />
+            <BarChart points={model.taxSplit} valueLabel={formatInr} />
             <Text type="secondary" style={{ display: 'block', marginTop: 8 }}>
               Split is the stored taxType from GSTIN state codes. This page never calls
               determineTaxType().
@@ -339,7 +339,7 @@ export function AnalyticsPage() {
               dataIndex: 'spend',
               key: 'spend',
               align: 'right',
-              render: (amount: number) => formatSpend(amount),
+              render: (amount: number) => formatInr(amount),
             },
           ]}
         />
@@ -404,7 +404,7 @@ export function AnalyticsPage() {
               dataIndex: 'amount',
               key: 'amount',
               align: 'right',
-              render: (amount: number) => formatSpend(amount),
+              render: (amount: number) => formatInr(amount),
             },
             { title: 'Invoices', dataIndex: 'invoiceCount', key: 'invoiceCount', align: 'right' },
             {

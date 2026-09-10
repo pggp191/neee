@@ -1,9 +1,11 @@
-import { readFileSync, existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { count, eq, sql } from 'drizzle-orm';
 import { GatesDashboardSchema, shadowEvidenceMeetsGate, type GatesDashboard } from '@gwen/shared';
 import { env } from '../config/env.js';
+import { getAffinitySnapshot, gpuSlotsForTier } from '../queue/affinity.js';
+import { queueMetricsForGates } from '../queue/metrics_ring.js';
+import { inspectGoldenSetFile } from '../training/golden_set.js';
 import { db } from '../db/client.js';
 import {
   auditLogs,
@@ -15,14 +17,20 @@ import {
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../');
 
-function goldenSetStats(): { path: string; loaded: boolean; caseCount: number } {
-  const path = resolve(repoRoot, env.GOLDEN_SET_PATH);
-  if (!existsSync(path)) {
-    return { path: env.GOLDEN_SET_PATH, loaded: false, caseCount: 0 };
-  }
-  const body = readFileSync(path, 'utf8');
-  const caseCount = body.split(/\r?\n/).filter((line) => line.trim().length > 0).length;
-  return { path: env.GOLDEN_SET_PATH, loaded: true, caseCount };
+function goldenSetStats() {
+  const absPath = resolve(repoRoot, env.GOLDEN_SET_PATH);
+  const inspect = inspectGoldenSetFile(absPath, env.GOLDEN_SET_MIN_SAMPLES);
+  return {
+    path: env.GOLDEN_SET_PATH,
+    loaded: inspect.loaded,
+    caseCount: inspect.caseCount,
+    fixture: inspect.fixture,
+    shapeReady: inspect.shapeReady,
+    promoteReady: inspect.promoteReady,
+    minCases: inspect.minCases,
+    kinds: inspect.kinds,
+    blockers: inspect.blockers,
+  };
 }
 
 function asCount(value: unknown): number {
@@ -94,6 +102,25 @@ export async function loadGatesDashboard(): Promise<GatesDashboard> {
       modelTier: env.MODEL_TIER,
       modelRouter: env.MODEL_ROUTER,
       modelVision: env.MODEL_VISION,
+      modelCoder: env.MODEL_CODER,
+      modelReasoning: env.MODEL_AUDITOR,
+      modelRouterSlm: env.MODEL_ROUTER_SLM,
+      modelVisionSlm: env.MODEL_VISION_SLM,
+      modelLangSlm: env.MODEL_LANG_SLM,
+    },
+    runtime: {
+      ollamaBaseUrl: env.OLLAMA_BASE_URL,
+      pwaOrigin: env.PWA_ORIGIN,
+      mediaStoragePath: env.MEDIA_STORAGE_PATH,
+      whatsappAuthDir: env.WHATSAPP_AUTH_DIR,
+      onnxModelPath: env.ONNX_MODEL_PATH,
+      whisperBinPath: env.WHISPER_BIN_PATH,
+      whisperModelPath: env.WHISPER_MODEL_PATH,
+      tallyPeer: `${env.TALLY_HOST}:${env.TALLY_PORT}`,
+      tallySyncEnabled: env.TALLY_SYNC_ENABLED,
+      modelAffinityMaxWaitMs: env.MODEL_AFFINITY_MAX_WAIT_MS,
+      ollamaMaxLoadedModels: env.OLLAMA_MAX_LOADED_MODELS,
+      gpuSlots: gpuSlotsForTier(env.MODEL_TIER, env.OLLAMA_MAX_LOADED_MODELS),
     },
     weakAi: {
       enabled: env.WEAK_AI_ENABLED,
@@ -108,6 +135,7 @@ export async function loadGatesDashboard(): Promise<GatesDashboard> {
       layoutTemplatesActive: asCount(templatesActive[0]?.n),
       shadowEvidenceMeetsGate: gate.meets,
     },
+    queueMetrics: queueMetricsForGates(getAffinitySnapshot()),
     integrity: {
       stagedInvoices: asCount(staged[0]?.n),
       pendingInvoices: asCount(pending[0]?.n),

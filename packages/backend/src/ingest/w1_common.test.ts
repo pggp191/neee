@@ -50,6 +50,7 @@ describe('pass2Extracted persist gate', () => {
     assert.equal(result.ok, false);
     if (!result.ok) {
       assert.match(result.reason, /UNKNOWN_TAX_TYPE/);
+      assert.equal(result.extracted?.vendorName.value, 'Sharma Logistics');
     }
   });
 

@@ -1,6 +1,9 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { QueueMetricsHistorySchema } from '@gwen/shared';
 import { requireRole } from '../middleware/rbac.js';
+import { getAffinitySnapshot } from '../queue/affinity.js';
+import { getQueueMetricsHistory } from '../queue/metrics_ring.js';
 import {
   AgentTraceSchema,
   getObservabilityStats,
@@ -17,6 +20,10 @@ const adminOnly = { preHandler: [requireRole('admin')] };
 export async function registerObservabilityRoutes(fastify: FastifyInstance): Promise<void> {
   fastify.get('/api/observability/stats', adminOnly, async () =>
     TraceStatsSchema.parse(getObservabilityStats()),
+  );
+
+  fastify.get('/api/observability/metrics', adminOnly, async () =>
+    QueueMetricsHistorySchema.parse(getQueueMetricsHistory(getAffinitySnapshot())),
   );
 
   fastify.get('/api/observability/traces', adminOnly, async (request, reply) => {

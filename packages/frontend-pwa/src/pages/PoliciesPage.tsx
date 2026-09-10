@@ -15,6 +15,7 @@ import {
 } from 'antd';
 import type { ContactPolicyRecord, PolicyType } from '@gwen/shared';
 import { API_BASE, authHeaders } from '../api.js';
+import { StacyConnectCard } from '../components/StacyConnectCard.js';
 
 const { Text } = Typography;
 
@@ -111,13 +112,15 @@ export function PoliciesPage() {
   };
 
   return (
-    <Card title="Contact policies (Stacy W3)">
+    <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+      <StacyConnectCard />
+      <Card title="Contact policies (Stacy W3)">
       <Alert
         type="warning"
         showIcon
         style={{ marginBottom: 16 }}
-        message="Unknown numbers never AUTO_REPLY."
-        description="Writing AUTO_REPLY here is an explicit admin allowlist, not a trust-score promotion. Financial questions stay HITL at any policy. A missing row is HITL or drop."
+        message="Create a contact id (E.164) before AUTO_REPLY is even possible."
+        description="Unknown numbers never AUTO_REPLY. Writing AUTO_REPLY here is an explicit admin allowlist, not a trust-score promotion. Financial questions stay HITL at any policy. A missing row is HITL or drop. This form does not send WhatsApp."
       />
       <Form
         form={form}
@@ -151,7 +154,7 @@ export function PoliciesPage() {
           <Input />
         </Form.Item>
         <Button type="primary" htmlType="submit" loading={saving}>
-          Save policy
+          Save contact id
         </Button>
       </Form>
       <Table
@@ -211,5 +214,6 @@ export function PoliciesPage() {
       />
       {rows.length === 0 && !loading ? <Text type="secondary">No policies yet. Seed rows appear after db:seed.</Text> : null}
     </Card>
+    </Space>
   );
 }

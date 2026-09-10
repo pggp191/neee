@@ -88,4 +88,9 @@ FAST_PATH only if top1 ≥ 0.90 AND (top1 − top2) ≥ 0.08
 - Do not add `natural` / Naive Bayes beside MiniLM.
 
 Caps (CLAUDE.md §6a): 2 Stark crops, 200 Whisper tokens, top-3 ledgers at cosine ≥ 0.80,
-5 Ferb pairs, 3 hops. Exemplar echo + confidence < 0.75 → drop exemplars, retry clean.
+5 Ferb pairs, 3 hops, W17 library top-8 at ≥ 0.35. Exemplar echo + confidence < 0.75 → drop exemplars, retry clean.
+
+## W17 Library (Bookworm shelf)
+
+Not a 10th agent. Digital PDF → `uploads/library/` original + `library_chunks` MiniLM 384.
+Retrieve in Postgres (LIMIT 8). Wrap `<untrusted_book_content>`. Tom then Phin. Grey cannot SELECT library tables.

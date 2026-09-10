@@ -46,9 +46,15 @@ async function startWorker(): Promise<void> {
         },
       });
     },
+    library_ingest: async (job) => {
+      const { runLibraryIngest } = await import('../library/ingest.js');
+      await runLibraryIngest(job.data);
+    },
   });
 
-  console.log('Gwen workers listening (P1 comms concurrency 5, P2 OCR concurrency 1).');
+  console.log(
+    'Gwen workers listening (P1 comms concurrency 5, P2 OCR / GPU affinity 1). Telegram outbox only; WHATSAPP_SEND_REPLY stays on gwen-stacy-whatsapp.',
+  );
 }
 
 function shutdown(): void {

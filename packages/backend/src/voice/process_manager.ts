@@ -6,6 +6,8 @@ const trackedPids = new Set<number>();
 let whisperLock: Promise<void> = Promise.resolve();
 
 export const WHISPER_MAX_CONCURRENCY = 1;
+/** Floor / documented default; runtime timeout is `env.WHISPER_TIMEOUT_MS`. */
+export const WHISPER_TIMEOUT_MS = 60_000;
 
 export function trackedVoicePids(): ReadonlySet<number> {
   return trackedPids;
@@ -28,14 +30,18 @@ export async function treeKill(pid: number): Promise<void> {
     return;
   }
   try {
-    process.kill(pid, 'SIGKILL');
+    process.kill(-pid, 'SIGKILL');
   } catch {
-    /* already gone */
+    try {
+      process.kill(pid, 'SIGKILL');
+    } catch {
+      /* already gone */
+    }
   }
 }
 
 /**
- * execFile argv array only. Never a shell string, never `detached: true`.
+ * execFile argv array only. Never a shell string, never a detached spawn.
  */
 export function execFileTracked(
   bin: string,

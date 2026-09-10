@@ -82,6 +82,53 @@ export async function inspectPdf(
   }
 }
 
+export type PdfTextOnlyPage = {
+  pageNumber: number;
+  charCount: number;
+  text: string;
+};
+
+/**
+ * W17 text-only walk. Never pulls embedded images. A scanned book fails later
+ * on the per-page char floor — it is not sent through Stark.
+ */
+export async function extractPdfTextPages(
+  bytes: Buffer,
+  opts: { maxPages: number; pageFrom: number; pageTo: number },
+): Promise<
+  | { kind: 'too_many_pages'; pageCount: number }
+  | { kind: 'ok'; pageCount: number; pages: PdfTextOnlyPage[] }
+> {
+  const pdfjs = await loadPdfjs();
+  const doc = await pdfjs.getDocument({
+    data: new Uint8Array(bytes),
+    useSystemFonts: true,
+    isEvalSupported: false,
+    disableFontFace: true,
+    verbosity: 0,
+    disableWorker: true,
+  } as Parameters<typeof pdfjs.getDocument>[0]).promise;
+
+  try {
+    const pageCount = doc.numPages;
+    if (pageCount > opts.maxPages) {
+      return { kind: 'too_many_pages', pageCount };
+    }
+    const from = Math.max(1, opts.pageFrom);
+    const to = Math.min(pageCount, opts.pageTo);
+    const pages: PdfTextOnlyPage[] = [];
+    for (let i = from; i <= to; i += 1) {
+      const page = await doc.getPage(i);
+      const { text } = await pageTextLayer(page);
+      const charCount = text.replace(/\s+/g, '').length;
+      pages.push({ pageNumber: i, charCount, text });
+    }
+    return { kind: 'ok', pageCount, pages };
+  } finally {
+    await doc.destroy();
+  }
+}
+
 async function pageTextLayer(page: PdfJsPage): Promise<{ text: string; textItems: PdfTextItem[] }> {
   const content = await page.getTextContent();
   const textItems: PdfTextItem[] = [];

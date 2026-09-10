@@ -18,6 +18,7 @@ export {
   treeKill,
   unlinkVoiceTemps,
   WHISPER_MAX_CONCURRENCY,
+  WHISPER_TIMEOUT_MS,
   withWhisperLock,
 } from './process_manager.js';
 export {
@@ -32,7 +33,7 @@ export {
 export {
   buildWhisperArgv,
   parseVoiceWhisperJson,
+  timedOutWhisperTranscript,
   transcribeVoiceNote,
   VoiceWhisperTool,
-  WHISPER_TIMEOUT_MS,
 } from './whisper_pipeline.js';

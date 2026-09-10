@@ -1,5 +1,6 @@
 import { acquireInstanceLock, duplicateInstanceMessage, type InstanceLock } from '../utils/single_instance.js';
-import { processOutboxBatch, WHATSAPP_OUTBOX_EVENT_TYPES } from '../outbox/process_batch.js';
+import { queryClient } from '../db/client.js';
+import { startWhatsAppOutboxLoop } from '../stacy_live/stacy_manager.js';
 import { StacySessionManager, startStacyLiveSession } from '../stacy_live/session_manager.js';
 import { drainVoicePipeline } from '../voice/voice_pipeline.js';
 
@@ -21,6 +22,7 @@ async function shutdown(): Promise<void> {
   await StacySessionManager.stop().catch(() => undefined);
   await drainVoicePipeline();
   lock.release();
+  await queryClient.end().catch(() => undefined);
 }
 
 process.on('exit', () => {
@@ -34,11 +36,5 @@ process.on('SIGTERM', () => {
 });
 
 void startStacyLiveSession().then(() => {
-  whatsappTick = setInterval(() => {
-    void processOutboxBatch({
-      eventTypes: WHATSAPP_OUTBOX_EVENT_TYPES,
-      sweepExpiry: false,
-      retryDeadLetters: false,
-    });
-  }, 2_000);
+  whatsappTick = startWhatsAppOutboxLoop();
 });

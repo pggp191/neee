@@ -1,0 +1,49 @@
+- generic [ref=f4e4]:
+  - banner [ref=f4e5]:
+    - generic [ref=f4e6]:
+      - heading "Gwen Control" [level=4] [ref=f4e7]
+      - generic [ref=f4e8]:
+        - button "bulb Dark" [ref=f4e10] [cursor=pointer]:
+          - img "bulb" [ref=f4e12]
+          - generic [ref=f4e15]: Dark
+        - button "Link Telegram" [ref=f4e17] [cursor=pointer]
+        - button "logout Sign out" [ref=f4e20] [cursor=pointer]:
+          - img "logout" [ref=f4e22]
+          - generic [ref=f4e25]: Sign out
+    - menu [ref=f4e26]:
+      - menuitem [ref=f4e27] [cursor=pointer]:
+        - img "table" [ref=f4e28]
+        - text: Ledger Records
+      - menuitem [ref=f4e31] [cursor=pointer]:
+        - img "camera" [ref=f4e32]
+        - text: Ingest & Trace
+      - menuitem [ref=f4e35] [cursor=pointer]:
+        - img "bar-chart" [ref=f4e36]
+        - text: Analytics
+      - menuitem [ref=f4e39] [cursor=pointer]:
+        - img "edit" [ref=f4e40]
+        - text: Compose
+      - menuitem [ref=f4e43] [cursor=pointer]:
+        - img "comment" [ref=f4e44]
+        - text: Chat
+      - menuitem [ref=f4e49] [cursor=pointer]:
+        - img "database" [ref=f4e50]
+        - text: Grounding
+      - menuitem [disabled]:
+        - generic: More
+  - main [ref=f4e53]:
+    - generic [ref=f4e54]:
+      - generic [ref=f4e55]: Chat (Gwen W5)
+      - generic [ref=f4e58]:
+        - alert [ref=f4e59]:
+          - img "info-circle" [ref=f4e60]
+          - generic [ref=f4e63]:
+            - generic [ref=f4e64]: One specialist at a time. Money still comes from Ben.
+            - generic [ref=f4e65]: Pass 1 is TypeScript. Grey and Jarvis are admin-only. This is not a WhatsApp send and not a Tally post. Clerks may only ask invoice status of their own rows.
+        - generic [ref=f4e66]:
+          - generic [ref=f4e68]:
+            - generic "Query" [ref=f4e70]: "* Query"
+            - generic [ref=f4e71]:
+              - textbox "* Query" [ref=f4e74]
+              - generic [ref=f4e75]: Ask a vault question, paste an https URL, or (admin) an analytical / reconcile request.
+          - button "Send" [ref=f4e77] [cursor=pointer]

@@ -5,7 +5,7 @@ import {
   classifyWaMediaMime,
   isFinancialIntentText,
 } from '@gwen/shared';
-import { detectWaMedia } from './wa_inbound.js';
+import { detectWaMedia, sniffWaMagic } from './wa_inbound.js';
 
 function padded(header: Buffer): Buffer {
   return Buffer.concat([header, Buffer.alloc(4100)]);
@@ -21,6 +21,7 @@ const png = padded(
   Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]),
 );
 const pdf = padded(Buffer.from('%PDF-1.7\n%\xe2\xe3\xcf\xd3\n'));
+const ogg = padded(Buffer.from('OggS'));
 
 describe('classifyWaMediaMime', () => {
   it('maps camera photos and screenshots to the image lane', () => {
@@ -48,6 +49,17 @@ describe('detectWaMedia (magic bytes)', () => {
     assert.equal((await detectWaMedia(png)).lane, 'image');
     assert.equal((await detectWaMedia(pdf)).mime, 'application/pdf');
     assert.equal((await detectWaMedia(pdf)).lane, 'pdf');
+    assert.equal((await detectWaMedia(ogg)).lane, 'audio');
+    assert.equal(sniffWaMagic(ogg)?.lane, 'audio');
+  });
+
+  it('rejects ELF / MZ binaries and generic zip that is not xlsx', async () => {
+    const elf = padded(Buffer.from([0x7f, 0x45, 0x4c, 0x46]));
+    const exe = padded(Buffer.from([0x4d, 0x5a, 0x90, 0x00]));
+    const zip = padded(Buffer.from([0x50, 0x4b, 0x03, 0x04]));
+    assert.equal((await detectWaMedia(elf)).lane, 'rejected');
+    assert.equal((await detectWaMedia(exe)).lane, 'rejected');
+    assert.equal((await detectWaMedia(zip)).lane, 'rejected');
   });
 
   it('does not throw on truncated WhatsApp bytes', async () => {

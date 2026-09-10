@@ -207,6 +207,10 @@ export class StacySessionManager {
   }
 
   /** Outbox WHATSAPP_SEND_REPLY — jitter belongs in StacyCommsAgent.sendWithJitter. */
+  public static hasLiveSocket(): boolean {
+    return socket !== null;
+  }
+
   public static async sendText(jid: string, text: string): Promise<void> {
     if (!socket) throw new Error('WhatsApp socket is not connected');
     await socket.sendMessage(jid, { text });

@@ -1,0 +1,41 @@
+- generic [ref=f8e1]:
+  - generic [ref=f8e4]:
+    - banner [ref=f8e5]:
+      - generic [ref=f8e6]:
+        - heading "Gwen Control" [level=4] [ref=f8e7]
+        - generic [ref=f8e8]:
+          - button "bulb Dark" [ref=f8e10] [cursor=pointer]:
+            - img "bulb" [ref=f8e12]
+            - generic [ref=f8e15]: Dark
+          - button "Link Telegram" [ref=f8e17] [cursor=pointer]
+          - button "logout Sign out" [ref=f8e20] [cursor=pointer]:
+            - img "logout" [ref=f8e22]
+            - generic [ref=f8e25]: Sign out
+      - menu [ref=f8e26]:
+        - menuitem [ref=f8e27] [cursor=pointer]:
+          - img "table" [ref=f8e28]
+          - text: Ledger Records
+        - text: Ingest & Trace Analytics Compose Chat Grounding
+        - menuitem [ref=f8e31] [cursor=pointer]:
+          - generic [ref=f8e32]:
+            - img "more" [ref=f8e33]
+            - text: More
+    - main [ref=f8e36]:
+      - generic [ref=f8e37]:
+        - generic [ref=f8e38]: Chat (Gwen W5)
+        - generic [ref=f8e41]:
+          - alert [ref=f8e42]:
+            - img "info-circle" [ref=f8e43]
+            - generic [ref=f8e46]:
+              - generic [ref=f8e47]: One specialist at a time. Money still comes from Ben.
+              - generic [ref=f8e48]: Pass 1 is TypeScript. Grey and Jarvis are admin-only. This is not a WhatsApp send and not a Tally post. Clerks may only ask invoice status of their own rows.
+          - generic [ref=f8e49]:
+            - generic [ref=f8e51]:
+              - generic "Query" [ref=f8e53]: "* Query"
+              - generic [ref=f8e54]:
+                - textbox "* Query" [ref=f8e57]: status of my last invoice
+                - generic [ref=f8e58]: Ask a vault question, paste an https URL, or (admin) an analytical / reconcile request.
+            - button "Send" [active] [ref=f8e60] [cursor=pointer]
+  - generic [ref=f8e63]:
+    - img "close-circle" [ref=f8e64]
+    - generic [ref=f8e67]: Invalid or missing authentication token

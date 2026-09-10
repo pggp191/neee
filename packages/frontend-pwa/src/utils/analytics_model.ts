@@ -143,8 +143,8 @@ function laneLabel(key: string): string {
 
 /**
  * Display grouping of Ben-stored totals and printed line slabs.
- * Does not recompute GST, invent 18%, infer BILL_OF_SUPPLY from zero tax,
- * or derive FY from now().
+ * Does not recompute GST or invent 18%. Document type is the stored page
+ * label, never guessed from a zero-tax ₹0.50 pass. FY is not from now().
  */
 export function buildAnalyticsModel(invoices: LedgerInvoice[]): AnalyticsModel {
   const spendRows = invoices.filter(isSpendRow);

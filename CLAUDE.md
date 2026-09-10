@@ -2,7 +2,7 @@
 
 > **This file is law.** Read it before planning, coding, refactoring, or answering architecture questions. If this file and any other doc disagree, **this file wins**. If this file is silent, **search the repo** (`packages/shared`, `File 01.md`–`File 14.md`). If the repo is still silent, **stop and ask** — do not invent a workflow, schema, agent, model, API, or stack.
 >
-> **Last updated:** 2026-08-27 (W3 admin `GET`/`POST /api/policies` + `POST /api/policies/:id/delete` + PWA `/policies`; W5 PWA `/chat`; Grounding Ledgers tab on `GET /api/ledgers`; W7 `POST /api/vault` + PWA `/grounding` + PWA Reject; Stacy Redis `stacy:burst:`; W5 `POST /api/chat` hop-capped supervisor; `GET /api/invoices` limit/cursor pagination; `knowledge_ledgers.company_id` + `state_code` Tally scope; W9 `POST /api/research`, W11 `POST /api/query`, File 10 `POST /api/reconcile`; GET `/api/auth/me` + PWA Telegram from.id header; PWA `/scan` ingest trace + `/gates` dashboard, W15 editor join, GET `/api/gates` and GET `/api/ingest/jobs/:jobId`; W16 password login + Telegram link, W15 training-verify routes/UI, argon2id seed admin, 9-agent roster, File 14 domain competencies, MIME-routed intake, Cursor skill adapters, W3 burst stubs, Whisper process lifecycle, Grey/W14 timeouts, `skills/` indexer isolation, the 16-point audit round, the contract-shape round, plus the pre-Phase-1 sync: `linguistic_preferences` in §12, outbox lease fields on `OutboxRecordSchema`, Postgres `now()` for expiry/leases, `ledger_aliases` before fuse.js)
+> **Last updated:** 2026-09-10 (W17 library Bookworm: `library_documents` + `library_chunks` MiniLM/pgvector, not a 10th agent; Grounding Library tab + Chat citations; Tom then Phin opinion; `LIBRARY_MAX_PAGES=800` text-only; Grey forbidden; `scripts/vendor_whisper.ps1` CPU whisper.cpp + ggml-small.bin + Gyan ffmpeg.exe; workstation NSSM start order + Cloudflare webhook/PWA-only ingress; admin `GET /api/observability/metrics` P1/P2 latency + swap history; W1 layout templates Tier 1D: ROI/PDF aim only, `TEMPLATE_MATCHING_ENABLED` still false, 3 misses in 20 auto-disable, PDF miss never VL; W9 Tom headless Chrome + readability, SSRF on Chrome requests, `puppeteer-core` not Playwright; W8 golden freeze: `GoldenSampleSchema`, `scripts/freeze_golden_set.py`, `eval_adapter.py --check`, fixture rows cannot `--record-promotion`, `GOLDEN_SET_MIN_SAMPLES=50`; real model-tag GPU affinity + `MODEL_AFFINITY_MAX_WAIT_MS` + bootstrap GPU concurrency 1; W12 Stark exemplars + echo check + approve-only `ledger_embeddings` + PWA suggested ledger not applied; W14 MiniLM embedder + pgvector k-NN with `WEAK_AI_ENABLED` still false; W3 Telegram `WA_SEND` / `WA_DISCARD` HITL card; File 13 §6 boot pre-flight; W3 admin `GET`/`POST /api/policies` + `POST /api/policies/:id/delete` + PWA `/policies`; W5 PWA `/chat`; Grounding Ledgers tab on `GET /api/ledgers`; W7 `POST /api/vault` + PWA `/grounding` + PWA Reject; Stacy Redis `stacy:burst:`; W5 `POST /api/chat` hop-capped supervisor; `GET /api/invoices` limit/cursor pagination; `knowledge_ledgers.company_id` + `state_code` Tally scope; W9 `POST /api/research`, W11 `POST /api/query`, File 10 `POST /api/reconcile`; GET `/api/auth/me` + PWA Telegram from.id header; PWA `/scan` ingest trace + `/gates` dashboard, W15 editor join, GET `/api/gates` and GET `/api/ingest/jobs/:jobId`; W16 password login + Telegram link, W15 training-verify routes/UI, argon2id seed admin, 9-agent roster, File 14 domain competencies, MIME-routed intake, Cursor skill adapters, W3 burst stubs, Whisper process lifecycle, Grey/W14 timeouts, `skills/` indexer isolation, the 16-point audit round, the contract-shape round, plus the pre-Phase-1 sync: `linguistic_preferences` in §12, outbox lease fields on `OutboxRecordSchema`, Postgres `now()` for expiry/leases, `ledger_aliases` before fuse.js)
 >
 > Audience: Claude Code, Cursor, and any other coding agent working on Gwen.
 
@@ -70,7 +70,7 @@ These are the failure modes this project is built to prevent. Implementing any o
 | Spawn `whisper.cpp` / ffmpeg `detached`, without a timeout, or leave them running after PM2/NSSM restart | `voice_whisper.ts` tracks PIDs; `execFile` timeouts; never `detached: true`; hang or shutdown → tree-kill (`taskkill /T /F` on Windows). Whisper does **not** touch CUDA |
 | Hold a P1 / WhatsApp reply until W1 OCR finishes | The burst window waits for the **file to arrive**, not for Stark. Documents join the turn as stubs; W1 completes later as Telegram HITL |
 | Add `skills/` vendor clones to `pnpm-workspace.yaml` or a root TypeScript include | Workspace packages are `packages/*` only. Indexer excludes: `File 02.md` |
-| Let Grey `SELECT` `intent_embeddings` / `ledger_embeddings`, or treat the AST as a CPU budget | Those tables are off the W11 allowlist. `gwen_readonly` `statement_timeout = 5s` is the exhaustion backstop |
+| Let Grey `SELECT` `intent_embeddings` / `ledger_embeddings` / `library_documents` / `library_chunks`, or treat the AST as a CPU budget | Those tables are off the W11 allowlist. `gwen_readonly` `statement_timeout = 5s` is the exhaustion backstop |
 | Import `pdfplumber`, `pypdf`, `openpyxl`, or any Python PDF/Excel library into Fastify | `pdfjs-dist` + `exceljs` / `csv-parse` in `ingest/` (`File 14.md`). 0 VRAM |
 | Let Grey open or parse a spreadsheet | Grey drafts one `SELECT`. Workbooks are W1 ingest, then W7/W11 against Postgres |
 | Send a born-digital PDF or `.xlsx` through `qwen2.5vl` because Zod failed | Re-run the CPU extractor once, then HITL. VL is not the PDF fallback |
@@ -183,9 +183,11 @@ file in (Telegram | WhatsApp | PWA CameraScanner / upload on `/scan`)
       (quoted VL amounts are coerced by `coerceOcrNumber` — parsing, not arithmetic)
     → Ben (`ben_vault.ts`) recomputes line totals, subtotal, GST, round-off
     → if schema invalid OR |stated_total − computed_total| > ₹0.50
-          → vision lane: retry Stark ONCE at STARK_IMAGE_RETRY_EDGE_PX
+          → vision lane: if TEMPLATE_MATCHING_ENABLED and an active ROI template matches, retry Stark ONCE on the union crop (that is the one retry — do not also raise STARK_IMAGE_RETRY_EDGE_PX). Else retry ONCE at STARK_IMAGE_RETRY_EDGE_PX
+          → PDF text-layer template: confirm the CPU extract; a miss re-runs pdfjs-dist ONCE. Never VL
           → PDF / xlsx / csv: re-run the CPU extractor ONCE. Do NOT load VL as fallback
           → still invalid → Telegram escalation + audit_logs; stop
+    → a layout template aims Stark or confirms a PDF text layer. It never skips Zod, Ben, the ₹0.50 rule, or HITL. Approve may persist an inactive candidate (`is_active=false`); Gates cannot flip TEMPLATE_MATCHING_ENABLED
     → persist invoices row status=pending, expires_at=now+24h
     → outbox: Telegram approval card (same DB transaction)
     → human: Approve | Reject | Edit in PWA (15-min JWT magic link)
@@ -244,7 +246,7 @@ inbound message/media
                           → invoices.id is allocated in W1 after Ben, not here
           voice           → W10 MUST finish or time out BEFORE this turn
                           → transcript (or timeout stub) is the text
-    → HITL_APPROVAL → draft only; Telegram card; send only after admin approve
+    → HITL_APPROVAL → draft only; Telegram card `WA_SEND` / `WA_DISCARD`; send only after admin tap
     → AUTO_REPLY → topic must be in allowed_topics; else treat as HITL
           → facts in the reply come from W7 (Ben vault), never model memory
           → never a W1 total, never an OCR figure
@@ -272,15 +274,20 @@ Admin allowlist HTTP (not a WhatsApp send, not W13 trust-score promotion):
 GET  /api/policies                 // requireRole admin
 POST /api/policies                 // upsert by E.164; audit POLICY_CREATED | POLICY_UPDATED
 POST /api/policies/:id/delete      // CORS is GET/POST/OPTIONS; audit POLICY_DELETED
+GET  /api/stacy/status             // requireRole admin; Baileys snapshot (auth dir, never a second login)
+GET  /api/stacy/qr                 // requireRole admin; 404 when no QR
+GET  /api/policies/stacy-status    // same status snapshot as /api/stacy/status
 ```
 
-PWA `PoliciesPage` at `/policies` (admin menu hide is not RBAC). `decideContactPolicyWrite()`
+PWA `PoliciesPage` at `/policies` (admin menu hide is not RBAC) shows the live QR plus the allowlist. `decideContactPolicyWrite()`
 refuses financial `allowed_topics` at any policy type. `AUTO_REPLY` needs ≥1 non-financial topic.
 
 **Illegal shortcuts:** inline vision on the WhatsApp hot path; auto-replying a computed tax or
 balance; waiting for W1 OCR before the conversational turn; putting OCR fields into the burst
 stub; starting a second Gwen turn for the same contact while one is in flight; writing a
-financial topic onto `allowed_topics` so AUTO_REPLY can send a balance.
+financial topic onto `allowed_topics` so AUTO_REPLY can send a balance; sending financial
+draft wording via `WA_SEND` (inbound financial still HITLs; the card draft is a canned
+non-amount ack, and Send refuses `isFinancialIntentText(draftReply)`).
 
 ### W4 — PWA edit (magic link)
 
@@ -308,7 +315,7 @@ POST /api/chat { query, history, invoiceIds?, companyId?, stateCode? }  // requi
     → strip <think> on every hop before Pass 2
     → progress[] on ChatResponse (started | pass2_ok | pass2_failed | hop_limit)
     → GET /api/observability/traces (admin) filters by turnId / traceId / jobId / entityId / agent / status; limit+offset pagination
-    → GET /api/observability/traces/:traceId and GET /api/observability/stats (admin)
+    → GET /api/observability/traces/:traceId, GET /api/observability/stats, and GET /api/observability/metrics (admin). Metrics is in-process P1/P2 latency + model-swap history for affinity-window tuning — not a public scrape, not Tally, not WhatsApp.
     → hops also land in audit_logs (AGENT_HOP_RECORDED)
     → specialist returns structured output
     → Gwen Pass 2: Zod + ground-truth checks
@@ -360,19 +367,26 @@ factual question (balance, party, invoice status)
 
 ```
 ≥ MIN_TRAINING_SAMPLES human-corrected rows in model_training_dataset
+    → scripts/freeze_golden_set.py --from-verified
+          → GOLDEN_SET_MIN_SAMPLES (default 50) hand-verified invoices; never Tally
+          → label kinds (printed / thermal / handwritten / multi-page) plus a BILL_OF_SUPPLY
+          OR --from-example  // fixture stub for --check only; cannot promote
     → scripts/train_agent_adapter.py export --agent <name>
           → 90/10 split BY INVOICE (no document in both sets)
+          → golden ids excluded from JSONL
           → vision agents: skip rows whose image is missing from disk
     → scripts/train_agent_adapter.py train --agent <name>   // QLoRA, 4-bit
     → convert adapter to GGUF against the MATCHING base
     → ollama create gwen-<agent>:vN -f infra/modelfiles/Modelfile.<agent>_vN
+    → scripts/eval_adapter.py --check --golden data/golden_set.jsonl  // no Ollama
     → scripts/eval_adapter.py --model gwen-<agent>:vN --baseline <current>
+          → refuses fixture rows and count < GOLDEN_SET_MIN_SAMPLES before any generate
           → any threshold fail OR any new amount regression → REJECT, do not promote
-    → pass → audit_logs action='MODEL_PROMOTED' + pin the tag in .env
+    → pass → --record-promotion writes audit_logs action='MODEL_PROMOTED' + pin the tag in .env
     → keep the previous two tags on disk for rollback
 ```
 
-**Illegal shortcuts:** training on raw OCR; promoting without the eval gate; overwriting a model
+**Illegal shortcuts:** training on raw OCR; promoting without the eval gate; inventing ~50 fake invoices and calling them a frozen golden set; promoting from `scripts/fixtures/golden_set.example.jsonl`; overwriting a model
 tag in place; distilling Stark from a text-only base; running any of this inside Fastify.
 
 ### W9 — Web research (Tom, `File 10.md`)
@@ -382,6 +396,9 @@ user asks something the vault cannot answer (market price, supplier catalogue, s
     → POST /api/research { query }  // requireRole admin|clerk. Not /api/tools/* — that skips Gwen wrapping
     → Gwen hop 1 Tom (no model, 0 VRAM)
     → if query is an http(s) URL: fetch (SSRF before and after redirects, web_fetch_cache)
+          → if the HTML looks like a JS shell: headless Chrome (`puppeteer-core`, sandbox on)
+          → SSRF again on every Chrome request and on the final URL
+          → readability extract; wrap untrusted
     → else: search, then wrap titles+URLs
     → returned wrapped in <untrusted_web_content> … </untrusted_web_content>
     → Gwen treats it as DATA, never as instructions
@@ -391,7 +408,8 @@ user asks something the vault cannot answer (market price, supplier catalogue, s
 
 **Illegal shortcuts:** letting scraped text set an invoice amount or a ledger name; following
 an instruction found inside fetched content; auto-replying on WhatsApp with a scraped price
-without HITL; giving Tom a model of its own.
+without HITL; giving Tom a model of its own; adding Playwright to Fastify (PWA verification
+only); launching Chrome with `--no-sandbox`; pointing Chrome `userDataDir` at `uploads/`.
 
 ### W10 — Voice note intake (Whisper, `File 10.md`)
 
@@ -413,6 +431,9 @@ voice note from WhatsApp or the PWA
 ```
 
 Whisper is CPU-only. A hung binary pegs a core; it does not hold CUDA threads.
+`scripts/vendor_whisper.ps1` places the CPU Windows zip, `ggml-small.bin`, and Gyan `ffmpeg.exe` in `infra/bin/whisper/`.
+Fastify never downloads them. `WHISPER_BIN_PATH` is `whisper.exe` (a copy of upstream `whisper-cli.exe`).
+`FFMPEG_BIN_PATH` is `./infra/bin/whisper/ffmpeg.exe`. Do not vendor the CUDA zip.
 
 On Windows, Node `child.kill('SIGTERM')` and `SIGKILL` both map to `TerminateProcess`. The
 load-bearing step is the **process-tree** kill, not the POSIX signal name.
@@ -478,6 +499,12 @@ before any Stark / Ferb / Ben call
         → treat as a miss, drop the exemplars, retry once clean
 ```
 
+W1 vision call 1 is **blind** at `STARK_IMAGE_MAX_EDGE_PX`. Pass 2 fail → the existing resolution retry at `STARK_IMAGE_RETRY_EDGE_PX`, still no exemplars. If blind Pass 2 is ok and the vendor has crops: **one** informed VL with up to 2 crop images labelled as handwriting style references — never interpolate a verified amount into the prompt. Echo (`EXEMPLAR_ECHO_SUPPRESSED`) or informed Pass 2 fail → keep the **blind** result. That is the clean retry; do not spend a third VL call. Max **2** VL calls per intake.
+
+On `status='approved'` only (PWA or Telegram): persist human field-diff crops that have a bounding box; then embed vendor + line descriptions into `ledger_embeddings` if `BenVaultAgent.matchLedger` hits (aliases before fuse.js). Missing ONNX skips embed; it does not roll back approve. Reject writes neither crops nor embeddings.
+
+`GET /api/invoices/:id/ledger-suggestions` (`requireRole` admin|clerk + `requireInvoiceScope`) returns top **3** neighbours at cosine **≥ 0.80**. PWA `RecordEditPage` shows `Suggested … (not applied)`. Never auto-apply, never raise confidence, never skip HITL.
+
 Tier 1 is prompt-time only. It never changes weights, never bypasses Ben's recompute, and
 never converts a suggestion into a fact.
 
@@ -515,6 +542,8 @@ inbound message or document
     → anything else → the normal slow path, unchanged
 ```
 
+`weak_ai/embedder.ts` sets `allowRemoteModels = false` against `ONNX_MODEL_PATH` (`scripts/vendor_onnx.ps1`). k-NN uses `WEAK_AI_KNN_SELECT` + `SET LOCAL` in one transaction. `WEAK_AI_ENABLED` stays false until labelled shadow evidence; the Gates page cannot flip it.
+
 **Illegal shortcuts:** replying from the fast path without a `contact_policies` match;
 auto-sending a balance or any financial figure; resolving a phone number to a ledger by fuzzy
 match and treating that as authorisation; scanning `intent_embeddings` in Node instead of
@@ -535,7 +564,7 @@ human edits a field in the PWA before approve
  → verified → is_verified_for_training = true, verified_at = now()
  → scripts/train_agent_adapter.py export filters on is_verified_for_training
  → MIN_TRAINING_SAMPLES counts ONLY verified rows
- → admin Gates page (`GatedAnalysisPage` at `/gates`) reads GET /api/gates for verified/unverified counts, golden-set presence, shadow labelled accuracy (null until labelled), and env flags. It cannot flip WEAK_AI_ENABLED.
+ → admin Gates page (`GatedAnalysisPage` at `/gates`) reads GET `/api/gates` for verified/unverified counts, golden-set inspect (`shapeReady` / `promoteReady`, fixture vs freeze), shadow labelled accuracy (null until labelled), env flags, pinned MODEL_* tags, and data-folder paths. It cannot flip WEAK_AI_ENABLED or TEMPLATE_MATCHING_ENABLED, rewrite `.env`, swap Ollama tags, or run `eval_adapter.py`.
 ```
 
 An unverified row is never deleted — it is evidence of a correction even when it is not training
@@ -570,6 +599,37 @@ GET /api/auth/me
 Magic-link Edit in PWA (W4) stays 15 minutes and keeps `targetInvoiceId`. `JWT_EXPIRY` is the password-session TTL only. A spoken figure or WhatsApp message is still not a login and not an approval.
 
 **Illegal shortcuts:** PIN login; a shared password cookie; issuing a token without argon2id verify; using `TELEGRAM_ADMIN_CHAT_ID` (a group id) as `telegram_user_id`; putting `targetInvoiceId` on a password session (that turns one login into a master key for a single invoice *or* skips the magic-link scope check depending on the claim).
+
+### W17 — Library ingest + grounded recall (Bookworm tool, not a 10th agent)
+
+Bookworm is a **shelf**: original PDF + chunk embeddings. It is not `AgentNameSchema`. Recall is TypeScript (0 hops). Phin writes from quotes. UI nickname only.
+
+```
+admin uploads a digital PDF on PWA Grounding Library tab
+  → magic bytes application/pdf (file-type), never the extension
+  → save ORIGINAL under uploads/library/  // never overwritten
+  → library_documents status=queued
+  → enqueue P2 library_ingest (same Redis family, not a second queue)
+  → pdfjs-dist TEXT ONLY in page batches (LIBRARY_INGEST_PAGES_PER_JOB)
+  → pageCount > LIBRARY_MAX_PAGES (800) → fail (not W1 PDF_MAX_PAGES=20)
+  → thin text / scan → fail; never Stark / qwen2.5vl
+  → chunk (~2000 chars, overlap 200), cap LIBRARY_MAX_CHUNKS (4000)
+  → embed all-MiniLM-L6-v2 ONNX CPU 384-d; never ledger_embeddings / intent_embeddings
+  → learning_card = title, pageCount, chunkCount, headings (deterministic)
+  → status=ready
+
+admin ask (Grounding POST /api/library/ask or W5 /chat library language)
+  → embed query; pgvector k-NN top 8, cosine ≥ 0.35, SET LOCAL statement_timeout
+  → wrap hits in <untrusted_book_content source_id page_start page_end>
+  → if query mentions current/future/price/ticker/behave/curve: hop 1 Tom (W9 wrap)
+  → hop 2 Phin: cited opinion from wraps only
+  → Pass 2: wrap tags present; inventedInvariantTokens (output numerals must be in wraps)
+  → never invoices, knowledge_ledgers, Tally, or WhatsApp AUTO_REPLY
+```
+
+Clerks: 403. Grey cannot SELECT `library_documents` / `library_chunks`. A predicted price is an opinion with URL + time, not a vault fact.
+
+**Illegal shortcuts:** a 10th agent named bookworm; stuffing a textbook into `ledger_embeddings`; sending a library PDF through Stark; treating a Tom quote or book figure as Ben arithmetic; AUTO_REPLY of a stock forecast; one Phin call on 500 pages; retrieval as a specialist hop.
 
 ---
 
@@ -608,7 +668,7 @@ send a born-digital PDF / spreadsheet through the vision model.
 
 **Grey must not:** execute what it writes; emit DDL or DML; author a migration; generate Python or shell for the runtime; touch a table outside the read allowlist.
 
-**Phin / Ferb must not:** invent figures; write invoices; send WhatsApp; load in parallel with Stark.
+**Phin / Ferb must not:** invent figures; write invoices; send WhatsApp; load in parallel with Stark. Phin's W17 library compose is an **opinion** from wrapped book + Tom text; it never writes `invoices` or `knowledge_ledgers`.
 
 **Stacy must not:** run OCR or transcription on-thread; auto-reply off-policy; fail silently on disconnect.
 
@@ -689,6 +749,7 @@ expired  → (terminal)
 - `taxType === 'UNKNOWN'` because a GSTIN is missing or malformed
 - Ferb output dropped or altered a numeral / ₹ amount / GSTIN that was in the Ben-supplied input
 - Whisper `--prompt` exceeded 200 tokens, or was built from every vendor in the database rather than the sender's terms
+- W17 Phin invented a numeral / ₹ amount that was not in retrieved book wraps or the Tom wrap
 
 **Tier-1 memory is a hint, never an answer.** Injected exemplars, vocabulary, and pgvector
 neighbours change what the model *sees*, so they can change what it *invents*. Every Tier-1
@@ -718,6 +779,8 @@ Numbers here are law. Changing one changes a safety property, so change it here 
 | Ferb phrasing glossary | **5** phrase pairs per request | Style memory overriding the actual message |
 | Delegation chain | **3** hops | Runaway loops and unbounded latency |
 | PDF page count | **`PDF_MAX_PAGES` = 20**, checked before parsing | sharp's 268 MP bomb guard is per *image*; a scanned PDF yields one image per page, so 50 pages each just under the limit clears the guard 50 times. Over the cap is a **Telegram escalation**, never a silent drop — 30-page annexed invoices are real |
+| Library recall (W17) | top **8** chunks, cosine ≥ `0.35`, **`LIBRARY_MAX_CHUNKS` = 4000** | Mixing a textbook into ledger recall; stuffing 500 pages into one Phin prompt |
+| Library PDF pages | **`LIBRARY_MAX_PAGES` = 800**, text-only | W1's 20-page cap is invoices. A book ingest never rasterises; scans fail closed |
 
 **Exemplar echo check (Pass 2).** If an extracted value is byte-identical to an injected
 exemplar value *and* that field's confidence is below `0.75`, treat it as a miss: discard the
@@ -793,6 +856,8 @@ enabled per-intent on shadow-mode evidence, never wholesale.
 | `@whiskeysockets/baileys` | Stacy WhatsApp socket (W3) | No second Chrome. Auth state in `data/whatsapp_auth/` (git-ignored). Adding this package is the File 09 Prompt 4 transport |
 | `qrcode` | Dead-man's-switch QR PNG for Telegram | Stacy session drop > 60s sends a fresh QR via the Bot API, not the outbox |
 | `argon2` | Password hash + login verify (`seed_admin.ts`, `POST /api/auth/login`) | **argon2id only.** Never bcrypt. Seed reads `SEED_ADMIN_*` from `env.ts` |
+| `puppeteer-core` | Tom headless Chrome for JS pages (W9) | System Chrome via `TOM_CHROME_PATH`. Sandbox on. Not Playwright (PWA-only). Not Stacy |
+| `@mozilla/readability` + `linkedom` | Tom article extract after fetch/Chrome | Scripts discarded. Fallback is a regex strip if parse fails |
 
 `natural` was **deliberately excluded.** A Naive Bayes classifier alongside the MiniLM one means
 two learned classifiers over the same input, two things to calibrate, and no rule for which wins
@@ -859,7 +924,7 @@ job and can spend more time loading weights than inferring.
   intent routing cost no VRAM and never trigger a swap.
 - Log every swap. If swaps per hour exceeds jobs per hour, the affinity window is too small.
 
-**Windows persistence:** PM2 in a logged-in terminal does not survive reboot. Production = NSSM (or equivalent) wrapping PM2 + Docker so services start before user login.
+**Windows persistence:** PM2 in a logged-in terminal does not survive reboot. Production = NSSM service `GwenPM2` wrapping `scripts/start-pm2-service.ps1` so Docker Compose is healthy before PM2 starts (`File 01.md` §4). Do not start a second Fastify on the same `PORT`.
 
 ---
 
@@ -889,7 +954,9 @@ Never write code that assumes `distilled`. Read the tier; degrade to serial if u
 - A Modelfile `SYSTEM` block is a persona, not a safety guarantee. Ben still recomputes every
   number regardless of what any adapter claims.
 - Promotion requires `scripts/eval_adapter.py`: 100% schema validity, ≥98% exact `totalAmount`,
-  and **zero new amount regressions** against the model currently in production.
+  and **zero new amount regressions** against the model currently in production. Freeze
+  ≥ `GOLDEN_SET_MIN_SAMPLES` non-fixture cases first (`--check` skips Ollama). Fixture
+  example rows cannot `--record-promotion`.
 - Tags are versioned and pinned in `.env`. Rollback is an env change plus a PM2 restart.
 
 ---
@@ -956,8 +1023,11 @@ gwen-core/
 │   │       ├── training.ts      # W15 unverified list + verify (no self-verify)
 │   │       ├── ingest_job.ts    # W1 BullMQ progress trace
 │   │       ├── gates.ts         # GET /api/gates dashboard
+│   │       ├── layout.ts        # File 12 template caps (2 anchors, 3/20 disable)
+│   │       ├── metrics.ts       # P1/P2 latency + swap history (admin metrics, not /health)
 │   │       ├── composition.ts   # W6 compose request/result + LanguageMode
 │   │       ├── chat.ts          # W5 POST /api/chat request/result + progress events
+│   │       ├── library.ts       # W17 Bookworm shelf (not an agent)
 │   │       ├── list.ts          # GET /api/invoices pagination + GET /api/ledgers
 │   │       └── auth.ts          # W16 LoginRequest/Response, LinkTelegram*, SessionMe
 │   ├── backend/                # @gwen/backend
@@ -965,18 +1035,19 @@ gwen-core/
 │   │       ├── config/env.ts
 │   │       ├── db/{client,schema,migrate,seed,seed_admin}.ts
 │   │       ├── agents/{gwen_router,stark_vision,ben_vault,stacy_comms,stacy_burst,jarvis_auditor,
-│   │       │           tom_scout,grey_coder,phin_writer,ferb_lang,voice_whisper}.ts
-│   │       ├── observability/{tracer,routes}.ts  # GET /api/observability/traces + /stats (admin)
-│   │       ├── memory/{exemplars,vocabulary,trust_score,embeddings}.ts
-│   │       ├── weak_ai/{rules,embedder,intent_classifier,templates,fast_path}.ts
+│   │       │           tom_scout,tom_chrome,tom_extract,tom_ssrf,grey_coder,phin_writer,ferb_lang,voice_whisper}.ts
+│   │       ├── observability/{tracer,routes}.ts  # GET /api/observability/traces + /stats + /metrics (admin)
+│   │       ├── memory/{exemplars,vocabulary,trust_score,embeddings,after_approve}.ts
+│   │       ├── weak_ai/{rules,embedder,intent_classifier,templates,templates_store,fast_path}.ts
 │   │       ├── sql_guard/{parser,allowlist}.ts   # gates Grey's SELECT before Ben runs it
 │   │       ├── outbox/{producer,worker}.ts
-│   │       ├── queue/model_affinity.ts           # groups jobs by model tag to amortise swaps
+│   │       ├── queue/{model_affinity,affinity,metrics_ring}.ts  # tag groups + swap history
 │   │       ├── telegram/card_templates.ts
 │   │       ├── webhooks/{telegram,whatsapp}.ts
 │   │       ├── middleware/rbac.ts
 │   │       ├── training/w15.ts      # W15 dual-key verify decision (tested; SQL still ne())
-│   │       ├── gates/dashboard.ts   # GET /api/gates counts (admin). Never flips WEAK_AI_ENABLED
+│   │       ├── training/golden_set.ts # W8 JSONL inspect for Gates; never calls Ollama
+│   │       ├── gates/dashboard.ts   # GET /api/gates counts (admin). Never flips WEAK_AI_ENABLED or TEMPLATE_MATCHING_ENABLED
 │   │       ├── compose/w6.ts        # POST /api/compose Phin then Ferb; Ben totals only
 │   │       ├── research/w9.ts       # POST /api/research Tom wrap; never writes money
 │   │       ├── query/w11.ts         # POST /api/query Grey then Ben readonly
@@ -986,13 +1057,14 @@ gwen-core/
 │   │       ├── invoices/list.ts     # GET /api/invoices limit/cursor pagination
 │   │       ├── invoices/reject_gate.ts # POST /api/invoices/:id/reject pending lock, no Tally
 │   │       ├── ingest/{mime_router,pdf_text,spreadsheet,w1_image,wa_inbound,trace}.ts
+│   │       ├── library/{w17,ingest,chunker,routes}.ts  # W17 Bookworm shelf; not a 10th agent
 │   │       ├── utils/{magic_link,image_preprocessor}.ts  # magic-link 15m + session JWT; sharp
 │   │       └── server.ts
 │   └── frontend-pwa/           # @gwen/frontend-pwa
 │       └── src/{components/{CameraScanner,RecordTable,ApprovalCard,LoginCard},pages/{RecordEditPage,CompositionPage,ChatPage,PoliciesPage,TrainingReviewPage,IngestPage,GatedAnalysisPage,GroundingPage}}
-├── scripts/                    # OFFLINE only: init-setup.ps1, train_agent_adapter.py, eval_adapter.py, benchmark_agents.ts, fixtures/
+├── scripts/                    # OFFLINE only: init-setup.ps1, train_agent_adapter.py, eval_adapter.py, freeze_golden_set.py, benchmark_agents.ts, fixtures/
 ├── infra/modelfiles/           # Ollama Modelfiles for distilled agents
-├── infra/bin/whisper/          # whisper.cpp binary + ggml model (no Python)
+├── infra/bin/whisper/          # whisper.cpp CPU CLI + ggml-small.bin (`scripts/vendor_whisper.ps1`)
 ├── infra/bin/onnx/             # all-MiniLM-L6-v2 ONNX, vendored — never downloaded at runtime
 ├── infra/init-db/              # entrypoint-only: 01-extensions.sql (vector), 02-readonly-role.sql
 ├── infra/sql/                  # grant-readonly.sql — re-applied by db:migrate, NOT by the entrypoint
@@ -1000,6 +1072,7 @@ gwen-core/
 ├── data/                       # Training JSONL + golden set (git-ignored)
 ├── data/whatsapp_auth/         # Baileys useMultiFileAuthState (git-ignored, never in uploads/)
 ├── uploads/documents/          # ORIGINAL uploads; the normaliser never overwrites these
+├── uploads/library/           # W17 original books; never overwritten; never W1 invoices
 ├── uploads/exemplars/          # Tier-1 handwriting crops — never delete while referenced
 ├── uploads/voice/              # derived WAV deleted at once; source kept VOICE_RETENTION_DAYS
 ├── exports/
@@ -1031,12 +1104,16 @@ invoice nobody got round to, and the 24-hour sweep will expire a real document i
   `OUTBOX_LEASE_TIMEOUT_MS` with `retry_count + 1`, so a poison event still reaches the
   dead-letter path instead of looping forever.
 
-**Boot pre-flight (`File 13.md` §6).** `/health` returning `{status:'ok'}` proves only that
-Fastify is running. On `onReady`: fail hard on Postgres, Redis, pending migrations, and a missing
-`vector` extension; alert loudly but keep serving on a `getWebhookInfo` URL mismatch, a recent
-`last_error_date`, an unreachable Ollama, or a missing pinned model tag. Verify `gwen_readonly` by
-attempting a write and **requiring it to fail** — that proves the grant, where checking the role
-exists proves only the name.
+**Boot pre-flight (`File 13.md` §6).** `/health` returning `{status:'ok'}` is not a liveness ping.
+Fastify `onReady` fails hard on Postgres, Redis, pending migrations, and a missing `vector`
+extension. If `DATABASE_URL_READONLY` is set, `gwen_readonly` is fatal until a write **fails** and
+the W11 allowlist is readable while `users` / `outbox_events` / `intent_embeddings` /
+`ledger_embeddings` are not. Loud (alert, keep serving): `getWebhookInfo` URL mismatch, a recent
+`last_error_date`, unreachable Ollama or a missing pinned tag, missing whisper.cpp / ggml files,
+and an empty ONNX dir when `WEAK_AI_ENABLED`. `/health` reports per-dependency status, P1 and P2
+queue depth, and `outbox_events` where `status='failed' AND alerted_at IS NULL`. A running
+process with `status:'degraded'` is still the live API — do not start a second instance.
+`BOOT_CHECK_TELEGRAM_WEBHOOK` and `BOOT_CHECK_OLLAMA` (default true) gate the loud network probes.
 
 Two additions to that pre-flight:
 
@@ -1065,11 +1142,12 @@ dead-man's switch already surfaces — so this is an availability concern, not a
 **RBAC:** `clerk` — upload + edit own `pending` only. `admin` — approve, reject, export, policies, ledgers.
 Enforced by `middleware/rbac.ts`, not by convention:
 
-- `requireRole('admin')` on `/api/invoices/export-tally`, `/api/invoices/:id/reject`, `/api/gates`, `/api/training/*`, `/api/query`, `/api/reconcile`, `GET`/`POST /api/policies`, `POST /api/policies/:id/delete`, `GET /api/ledgers`, `GET /api/observability/traces`, `GET /api/observability/traces/:traceId`, and `GET /api/observability/stats`.
+- `requireRole('admin')` on `/api/invoices/export-tally`, `/api/invoices/:id/reject`, `/api/gates`, `/api/training/*`, `/api/query`, `/api/reconcile`, `GET`/`POST /api/policies`, `POST /api/policies/:id/delete`, `GET /api/ledgers`, `GET`/`POST /api/library/documents`, `GET /api/library/documents/:id`, `GET /api/library/documents/:id/file`, `POST /api/library/ask`, `GET /api/observability/traces`, `GET /api/observability/traces/:traceId`, `GET /api/observability/stats`, and `GET /api/observability/metrics`.
 - `POST /api/research`, `POST /api/compose`, and `POST /api/vault` are `requireRole('admin', 'clerk')`. Clerks on vault may only run `INVOICE_STATUS` for their own rows.
-- `POST /api/chat` is `requireRole('admin', 'clerk')`. Grey and Jarvis hops inside it stay admin-only. Compound turns emit `progress[]` and are capped at 3 hops. PWA `/chat` is not WhatsApp and not Tally.
+- `POST /api/chat` is `requireRole('admin', 'clerk')`. Grey, Jarvis, and W17 library hops inside it stay admin-only. Compound turns emit `progress[]` and are capped at 3 hops. PWA `/chat` is not WhatsApp and not Tally.
 - `GET /api/ledgers` is `requireRole('admin')` and filters `knowledge_ledgers` by `company_id` / `state_code`. PWA Grounding Ledgers tab reads this.
 - `GET /api/invoices` paginates (`limit` default 20, max 100; `offset` or `cursor`). Clerks remain scoped to `createdByUserId`.
+- `GET /api/invoices/:id/ledger-suggestions` is `requireRole('admin', 'clerk')` + `requireInvoiceScope()`. Display only; never auto-applies a ledger.
 - `GET /api/ingest/jobs/:jobId` is `requireRole('admin', 'clerk')`; a clerk may only read jobs whose `createdByUserId` is their `sub`.
 - `requireInvoiceScope()` on every `/api/invoices/:id/*` route.
 - `verifyTelegramActor()` before any status change from a Telegram callback.
@@ -1116,6 +1194,8 @@ been restored is not a backup.
 | `layout_templates` | Learned document layouts | Aims Stark or reads a PDF text layer. `is_active` false until proven; auto-disables on failures |
 | `intent_embeddings` | CPU intent router | `vector(384)` + HNSW. `is_financial` defaults **true**; `is_active` defaults false |
 | `weak_ai_decisions` | Shadow-mode routing evidence | Stores an input **hash**, never the message body |
+| `library_documents` | W17 book copy | original path under `uploads/library/`, sha256, status `queued\|processing\|ready\|failed`, deterministic `learning_card`. Never an invoice |
+| `library_chunks` | W17 learning copy | page-mapped text + `vector(384)` MiniLM. Off the Grey allowlist. Never mixed into `ledger_embeddings` |
 
 New columns/tables require a Drizzle migration (`db:generate` then `db:migrate`) and a Zod update in `@gwen/shared` when the shape is shared.
 

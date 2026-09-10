@@ -138,7 +138,7 @@ export async function probeGwenHealth(origin: string, timeoutMs = 800): Promise<
     });
     if (!res.ok) return false;
     const body = (await res.json()) as { status?: unknown };
-    return body.status === 'ok';
+    return body.status === 'ok' || body.status === 'degraded';
   } catch {
     return false;
   }

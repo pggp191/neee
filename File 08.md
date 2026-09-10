@@ -143,8 +143,13 @@ The `SYSTEM` block is a **persona and refusal boundary**, not a safety guarantee
 **No adapter reaches production without passing a deterministic regression eval.** A fine-tune that improves vendor names while degrading amount accuracy is a net loss.
 
 ```powershell
+python scripts/eval_adapter.py --check --golden ./scripts/fixtures/golden_set.example.jsonl
 python scripts/eval_adapter.py --model gwen-stark:v2 --golden ./data/golden_set.jsonl
 ```
+
+`--check` validates JSONL shape (Zod contract in TypeScript, subset in Python) **without calling Ollama**. Fixture rows are allowed there.
+
+A promotion run (`--model`, optional `--record-promotion`) **refuses** any `fixture: true` row and any set smaller than `GOLDEN_SET_MIN_SAMPLES` (default **50**) before the first generate. Inventing fifty fake vendors is not a freeze.
 
 The evaluator compares candidate output against the human-approved golden set using **exact field comparison in Python** — never an LLM judge.
 
@@ -158,7 +163,9 @@ The evaluator compares candidate output against the human-approved golden set us
 
 Exit code is non-zero on failure so this can gate a script or CI step. Promotion is recorded in `audit_logs` with `action='MODEL_PROMOTED'` and metadata holding the model tag, adapter path, dataset row count, and every metric.
 
-**Golden set** (`data/golden_set.jsonl`) is a frozen, hand-verified sample of ~50 invoices spanning your real vendor mix: handwritten, printed, faded thermal, and multi-page. It is **excluded from training data** and only changes when you deliberately add new document types.
+**Golden set** (`data/golden_set.jsonl`) is a frozen, hand-verified sample of ≥50 invoices spanning your real vendor mix: handwritten, printed, faded thermal, and multi-page, plus at least one Bill of Supply. It is **excluded from training data** and only changes when you deliberately add new document types.
+
+Write it with `scripts/freeze_golden_set.py --from-verified` (SELECT of dual-key verified rows; never invoices/outbox/Tally). `--from-example` copies `scripts/fixtures/golden_set.example.jsonl` as a **fixture** stub for `--check` only.
 
 ---
 
@@ -183,7 +190,8 @@ gwen-core/
 ├── scripts/
 │   ├── init-setup.ps1              # existing infra bootstrap
 │   ├── train_agent_adapter.py      # export + QLoRA train (offline only)
-│   ├── eval_adapter.py             # deterministic promotion gate
+│   ├── eval_adapter.py             # deterministic promotion gate (`--check` skips Ollama)
+│   ├── freeze_golden_set.py        # writes data/golden_set.jsonl; never Tally
 │   └── requirements-training.txt   # pinned Python training deps
 ├── infra/
 │   └── modelfiles/

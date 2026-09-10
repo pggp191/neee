@@ -1,6 +1,12 @@
 import { z } from 'zod';
 
-export const TelegramCallbackActionSchema = z.enum(['APPROVE', 'REJECT', 'EDIT_PWA']);
+export const TelegramCallbackActionSchema = z.enum([
+  'APPROVE',
+  'REJECT',
+  'EDIT_PWA',
+  'WA_SEND',
+  'WA_DISCARD',
+]);
 
 export const TelegramCallbackDataSchema = z.object({
   action: TelegramCallbackActionSchema,

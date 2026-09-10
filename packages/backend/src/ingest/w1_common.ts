@@ -17,6 +17,12 @@ export type W1Parsed = {
   computed: ReturnType<typeof BenVaultAgent.recomputeTotals>;
 };
 
+export type W1Fail = {
+  ok: false;
+  reason: string;
+  extracted?: ExtractedInvoice;
+};
+
 export function overallConfidence(extracted: ExtractedInvoice): number {
   return Number(
     (
@@ -29,10 +35,14 @@ export function overallConfidence(extracted: ExtractedInvoice): number {
 
 export function zodAndRecompute(
   extracted: ExtractedInvoice,
-): W1Parsed | { ok: false; reason: string } {
+): W1Parsed | W1Fail {
   const parsed = ExtractedInvoiceSchema.safeParse(extracted);
   if (!parsed.success) {
-    return { ok: false, reason: parsed.error.issues.map((issue) => issue.message).join('; ') };
+    return {
+      ok: false,
+      reason: parsed.error.issues.map((issue) => issue.message).join('; '),
+      extracted,
+    };
   }
   return {
     ok: true,
@@ -42,12 +52,12 @@ export function zodAndRecompute(
   };
 }
 
-export function pass2Extracted(extracted: ExtractedInvoice): W1Parsed | { ok: false; reason: string } {
+export function pass2Extracted(extracted: ExtractedInvoice): W1Parsed | W1Fail {
   const parsed = zodAndRecompute(extracted);
   if (!parsed.ok) return parsed;
 
   const gate = BenVaultAgent.gatePass2(parsed.computed, parsed.extracted.totalAmount.value);
-  if (!gate.ok) return gate;
+  if (!gate.ok) return { ...gate, extracted: parsed.extracted };
   return parsed;
 }
 

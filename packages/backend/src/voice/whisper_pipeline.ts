@@ -17,11 +17,22 @@ import {
   execFileTracked,
   unlinkVoiceTemps,
   WHISPER_MAX_CONCURRENCY,
+  WHISPER_TIMEOUT_MS,
   withWhisperLock,
 } from './process_manager.js';
 import { buildWhisperPrompt } from './vocabulary.js';
 
-export const WHISPER_TIMEOUT_MS = 60_000;
+export { WHISPER_TIMEOUT_MS };
+
+export function timedOutWhisperTranscript(sourcePath: string): WhisperTranscript {
+  return WhisperTranscriptSchema.parse({
+    sourcePath,
+    transcript: '',
+    timedOut: true,
+    overallConfidence: null,
+    uncertain: true,
+  });
+}
 export { WHISPER_MAX_CONCURRENCY };
 
 /**
@@ -112,13 +123,7 @@ export async function transcribeVoiceNote(
       await sendDirectTelegramAlert(
         '🚨 *Voice transcription failed*\nA voice note timed out or ffmpeg/whisper could not run. The contact was not left as an approval.',
       );
-      return WhisperTranscriptSchema.parse({
-        sourcePath,
-        transcript: '',
-        timedOut: true,
-        overallConfidence: null,
-        uncertain: true,
-      });
+      return timedOutWhisperTranscript(sourcePath);
     } finally {
       await unlinkVoiceTemps([wavPath, jsonPath]);
     }

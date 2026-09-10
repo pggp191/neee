@@ -317,9 +317,13 @@ Whatever produced the numbers, the pipeline is unchanged from W1:
 template hit (PDF text layer or ROI crop)
   → Zod parse ExtractedInvoiceSchema
   → Ben recomputes every line, subtotal, GST, round-off in TypeScript
-  → |stated - computed| > ₹0.50 → template MISS: discard, fall back to full Stark
+  → |stated - computed| > ₹0.50 → template MISS
+        vision: the full-page VL already ran; ROI crop is the one permitted retry (not a third VL, not a higher-edge retry on top)
+        PDF text layer: re-run pdfjs-dist ONCE. Never load qwen2.5vl (File 14)
   → status=pending, Telegram approval card, human decides
 ```
+
+Tesseract on a crop remains **rejected**. `TEMPLATE_MATCHING_ENABLED` stays false until shadow evidence; Gates cannot flip it. Approve persists an inactive candidate (`is_active=false`); a new fingerprint is a new row.
 
 A template drifts silently: the vendor adds a line item, the page shifts, and yesterday's
 `totalAmountBox` now sits over a subtotal. Ben's recompute is what catches that, so the template
@@ -334,7 +338,7 @@ failing would keep being used forever. Templates need both counters and a kill s
 recompute mismatch, or a human corrects a template-extracted field
   → failure_count += 1
   → failure_count >= 3 in the last 20 uses  → is_active = false
-  → audit_logs TEMPLATE_DISABLED, next document from this vendor goes to full Stark
+  → audit_logs TEMPLATE_DISABLED; next document uses the normal W1 lane (full-page VL or PDF CPU), never a disabled template
 ```
 
 Templates are also keyed carefully. `vendorGstin` is nullable in this system (`UNKNOWN` is a

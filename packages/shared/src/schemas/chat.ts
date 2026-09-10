@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { ReconciliationReportSchema } from './audit.js';
 import { GstStateCodeSchema } from './document.js';
 import { MAX_DELEGATION_HOPS, SpecialistAgentSchema } from './orchestrator.js';
+import { LibraryAskResultSchema } from './library.js';
 import { GeneratedQueryResultSchema, VaultResultSchema } from './vault.js';
 import { WebResearchResultSchema } from './web.js';
 
@@ -22,9 +23,10 @@ export const ChatRequestSchema = z.object({
   invoiceIds: z.array(z.string().uuid()).max(50).optional(),
   companyId: z.string().trim().min(1).max(120).optional(),
   stateCode: GstStateCodeSchema.optional(),
+  libraryDocumentId: z.string().uuid().optional(),
 });
 
-export const ChatIntentSchema = z.enum(['tom', 'grey', 'jarvis', 'ben', 'ferb', 'compound']);
+export const ChatIntentSchema = z.enum(['tom', 'grey', 'jarvis', 'ben', 'ferb', 'phin', 'compound']);
 
 export const ChatProgressEventSchema = z.object({
   hopIndex: z.number().int().min(0).max(MAX_DELEGATION_HOPS),
@@ -49,6 +51,7 @@ export const ChatResponseSchema = z.object({
   generatedQuery: GeneratedQueryResultSchema.optional(),
   reconcile: ReconciliationReportSchema.optional(),
   vault: VaultResultSchema.optional(),
+  library: LibraryAskResultSchema.optional(),
 });
 
 export type ChatMessageRole = z.infer<typeof ChatMessageRoleSchema>;

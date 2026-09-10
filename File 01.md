@@ -257,6 +257,12 @@ PDF_TEXT_MIN_CHARS_PER_PAGE=50
 # indistinguishable from one nobody got round to.
 PDF_MAX_PAGES=20
 
+# W17 Bookworm library (text-only digital PDFs). Not invoice intake.
+# Never send a 500-page book through qwen2.5vl. Scans fail closed.
+LIBRARY_MAX_PAGES=800
+LIBRARY_STORAGE_PATH=./uploads/library
+LIBRARY_INGEST_PAGES_PER_JOB=20
+
 # ==========================================
 # 3d. WHATSAPP SESSION STATE (audit round 2026-08-26)
 # ==========================================
@@ -322,7 +328,8 @@ VOICE_RETENTION_DAYS=7
 
 # --- Whisper / ffmpeg process lifecycle (File 10 section 5) ---
 # Never detached. Timeouts + PID set + taskkill /T /F on hang or PM2 stop.
-WHISPER_BIN_PATH=./infra/bin/whisper/main.exe
+WHISPER_BIN_PATH=./infra/bin/whisper/whisper.exe
+FFMPEG_BIN_PATH=./infra/bin/whisper/ffmpeg.exe
 WHISPER_MODEL_PATH=./infra/bin/whisper/ggml-small.bin
 WHISPER_MIN_CONFIDENCE=0.60
 WHISPER_TIMEOUT_MS=60000
@@ -396,6 +403,39 @@ Write-Host "Starting Postgres and Redis containers..."
 docker compose up -d
 
 Write-Host "Infrastructure containers are online and healthy."
+Write-Host "Vendor MiniLM with scripts/vendor_onnx.ps1 before setting WEAK_AI_ENABLED=true."
+Write-Host "Vendor whisper.cpp with scripts/vendor_whisper.ps1 before relying on W10 voice notes."
 ```
+
+### 4. Windows persistence (NSSM)
+
+PM2 in a logged-in terminal dies at reboot. Production wraps PM2 with NSSM so Fastify starts before anyone logs in.
+
+**Start order (this is load-bearing):**
+
+1. Docker Desktop (`com.docker.service`) — Postgres and Redis live here.
+2. `gwen-postgres` and `gwen-redis` report `healthy`.
+3. Native Ollama (separate Windows app / service). Loud if missing; Fastify still serves.
+4. NSSM service `GwenPM2` runs `scripts/start-pm2-service.ps1`, which `docker compose up -d`, waits for those two containers, then `pm2 start ecosystem.config.cjs --no-daemon`.
+
+```powershell
+# elevated PowerShell, nssm.exe on PATH
+.\scripts\install-nssm.ps1
+nssm start GwenPM2
+nssm status GwenPM2
+```
+
+`AppStopMethodConsole 8000` matches `kill_timeout: 8000` so ffmpeg/whisper drain before NSSM kills the tree. Do not start a second Fastify by also running `pnpm dev:backend` against the same `PORT`.
+
+### 5. Cloudflare Tunnel — public surface
+
+The tunnel publishes **only**:
+
+- `YOUR_DOMAIN/webhooks/telegram` -> `http://127.0.0.1:3000` (Telegram HITL)
+- `YOUR_PWA_DOMAIN` -> `http://127.0.0.1:4173` (PWA static preview)
+
+Copy `infra/cloudflared.ingress.example.yml`. The last ingress rule is `http_status:404`. There is **no** catch-all to Fastify.
+
+Never put these on the tunnel: Ollama `:11434`, Tally `:9000`, Postgres `:5432`, Redis `:6379`, Drizzle Studio, or a hostname that forwards all of `:3000` (that would publish `/api/invoices/export-tally`). Admin APIs including `GET /api/observability/metrics` stay on `127.0.0.1` plus JWT; menu hiding is not RBAC.
 
 Please review File 01. Once you confirm, we will proceed to **File 02:**

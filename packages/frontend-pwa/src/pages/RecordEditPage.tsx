@@ -23,12 +23,14 @@ import {
   API_BASE,
   authHeaders,
   fetchInvoice,
+  fetchLedgerSuggestions,
   isoTimestamp,
   mediaUrl,
   sessionRole,
   setSessionToken,
   type LedgerInvoice,
 } from '../api.js';
+import { stripSearchParam } from '../pwa_routes.js';
 import { parseStarkOverlayBoxes, type OverlayBox, type OverlayField } from '../utils/ocr_boxes.js';
 
 const { Text } = Typography;
@@ -80,6 +82,9 @@ export function RecordEditPage() {
   const tokenFromUrl = searchParams.get('token');
 
   const [invoice, setInvoice] = useState<LedgerInvoice | null>(null);
+  const [ledgerSuggestions, setLedgerSuggestions] = useState<
+    Awaited<ReturnType<typeof fetchLedgerSuggestions>>
+  >([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -97,7 +102,10 @@ export function RecordEditPage() {
   };
 
   useEffect(() => {
-    if (tokenFromUrl) setSessionToken(tokenFromUrl);
+    if (tokenFromUrl) {
+      setSessionToken(tokenFromUrl);
+      stripSearchParam('token');
+    }
   }, [tokenFromUrl]);
 
   const loadInvoice = useCallback(async () => {
@@ -105,11 +113,16 @@ export function RecordEditPage() {
     setLoading(true);
     setLoadError(null);
     try {
-      const data = await fetchInvoice(id);
+      const [data, suggestions] = await Promise.all([
+        fetchInvoice(id),
+        fetchLedgerSuggestions(id),
+      ]);
       setInvoice(data);
+      setLedgerSuggestions(suggestions);
       applyInvoiceToForm(form, data);
     } catch (err) {
       setInvoice(null);
+      setLedgerSuggestions([]);
       setLoadError(err instanceof Error ? err.message : 'Load failed');
       message.error(err instanceof Error ? err.message : 'Load failed');
     } finally {
@@ -147,16 +160,16 @@ export function RecordEditPage() {
       });
       if (res.status === 409) {
         setConflict(true);
+        message.error(
+          'This invoice changed or expired while you were editing. Your form was kept — review the fields and retry.',
+        );
         try {
           const fresh = await fetchInvoice(id);
           setInvoice(fresh);
-          applyInvoiceToForm(form, fresh);
         } catch {
-          /* keep the conflict banner even if reload fails */
+          /* keep typed form values even if reload fails */
         }
-        throw new Error(
-          'This invoice changed or expired while you were editing. Reloaded the latest row — review and retry.',
-        );
+        return;
       }
       if (res.status === 403) {
         throw new Error('Only an admin can approve. Corrections still need a Telegram Approve tap.');
@@ -192,16 +205,16 @@ export function RecordEditPage() {
       });
       if (res.status === 409) {
         setConflict(true);
+        message.error(
+          'This invoice changed or expired while you were editing. Your form was kept — review the fields and retry.',
+        );
         try {
           const fresh = await fetchInvoice(id);
           setInvoice(fresh);
-          applyInvoiceToForm(form, fresh);
         } catch {
-          /* keep the conflict banner even if reload fails */
+          /* keep typed form values even if reload fails */
         }
-        throw new Error(
-          'This invoice changed or expired while you were editing. Reloaded the latest row — review and retry.',
-        );
+        return;
       }
       if (res.status === 403) {
         throw new Error('Only an admin can reject. Clerks review here; an admin taps Reject on Telegram or this page.');
@@ -234,9 +247,11 @@ export function RecordEditPage() {
   }
 
   const extracted = invoice.extractedData;
-  const overlayBoxes = enrichOverlayBoxes(parseStarkOverlayBoxes(invoice.rawExtracted), extracted);
   const canApprove = sessionRole() === 'admin' && invoice.status === 'pending';
   const rasterPreview = /\.(jpe?g|png|webp|gif)$/i.test(invoice.imagePath);
+  const overlayBoxes = rasterPreview
+    ? enrichOverlayBoxes(parseStarkOverlayBoxes(invoice.rawExtracted), extracted)
+    : [];
   const documentType = extracted?.documentType?.value ?? invoice.documentType ?? 'UNKNOWN';
 
   return (
@@ -269,7 +284,7 @@ export function RecordEditPage() {
                 type="error"
                 showIcon
                 message="Optimistic concurrency: this row moved under you"
-                description="Save sends the loaded updated_at. A 24-hour expiry sweep or another editor wins. The form was reloaded — check the fields and save again."
+                description="Save sends the loaded updated_at. A 24-hour expiry sweep or another editor wins. Your typed values were kept — review them and save again."
               />
             ) : null}
             {extracted ? (
@@ -288,6 +303,22 @@ export function RecordEditPage() {
                 message="extracted_data could not be parsed. Totals on this page still come from the invoice row Ben stored."
               />
             )}
+            {ledgerSuggestions.length > 0 ? (
+              <Alert
+                type="info"
+                showIcon
+                message={`Suggested: ${ledgerSuggestions[0].ledgerName} (not applied)`}
+                description={
+                  ledgerSuggestions
+                    .map(
+                      (row) =>
+                        `${row.ledgerName} — used on a prior ${row.vendorName} invoice (score ${row.score.toFixed(2)})`,
+                    )
+                    .join(' · ') +
+                  '. Review in HITL. This does not skip approval, raise confidence, or change Ben totals.'
+                }
+              />
+            ) : null}
             {invoice.taxType === 'UNKNOWN' && documentType !== 'BILL_OF_SUPPLY' ? (
               <Alert
                 type="warning"

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Alert,
   App as AntdApp,
@@ -11,17 +11,21 @@ import {
   Table,
   Tabs,
   Typography,
+  Upload,
 } from 'antd';
 import {
   formatInr,
   type GeneratedQueryResult,
   type LedgerListItem,
+  type LibraryAskResult,
+  type LibraryDocument,
   type ReconciliationReport,
   type VaultQueryKind,
   type VaultResult,
   type WebResearchResult,
 } from '@gwen/shared';
 import { API_BASE, authHeaders, sessionRole, type LedgerInvoice } from '../api.js';
+import { LibraryCitations } from '../components/LibraryCitations.js';
 
 const { Paragraph, Text } = Typography;
 const { TextArea } = Input;
@@ -65,6 +69,10 @@ export function GroundingPage({ invoices, listError }: GroundingPageProps) {
   const [ledgersBusy, setLedgersBusy] = useState(false);
   const [ledgers, setLedgers] = useState<LedgerListItem[]>([]);
   const [ledgersHasMore, setLedgersHasMore] = useState(false);
+  const [libraryDocs, setLibraryDocs] = useState<LibraryDocument[]>([]);
+  const [libraryBusy, setLibraryBusy] = useState(false);
+  const [libraryAskBusy, setLibraryAskBusy] = useState(false);
+  const [libraryAsk, setLibraryAsk] = useState<LibraryAskResult | null>(null);
 
   const postJson = async (path: string, body: unknown) => {
     const res = await fetch(`${API_BASE}${path}`, {
@@ -178,16 +186,52 @@ export function GroundingPage({ invoices, listError }: GroundingPageProps) {
     }
   };
 
+  const loadLibrary = async () => {
+    setLibraryBusy(true);
+    try {
+      const res = await fetch(`${API_BASE}/api/library/documents?limit=50&offset=0`, {
+        headers: authHeaders(),
+      });
+      const data = (await res.json()) as { items?: LibraryDocument[]; error?: string };
+      if (res.status === 403) throw new Error('Library is admin-only.');
+      if (!res.ok) throw new Error(typeof data.error === 'string' ? data.error : 'Could not load library');
+      setLibraryDocs(data.items ?? []);
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : 'Could not load library');
+    } finally {
+      setLibraryBusy(false);
+    }
+  };
+
+  const runLibraryAsk = async (values: { query: string; documentId?: string }) => {
+    setLibraryAskBusy(true);
+    setLibraryAsk(null);
+    try {
+      const body: Record<string, unknown> = { query: values.query };
+      if (values.documentId) body.documentId = values.documentId;
+      const data = (await postJson('/api/library/ask', body)) as LibraryAskResult;
+      setLibraryAsk(data);
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : 'Library ask failed');
+    } finally {
+      setLibraryAskBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isAdmin) void loadLibrary();
+  }, [isAdmin]);
+
   const kindOptions = VAULT_KINDS.filter((item) => isAdmin || !item.adminOnly);
 
   return (
-    <Card title="Grounding (Ben / Tom / Grey / Jarvis)">
+    <Card title="Grounding (Ben / Tom / Grey / Jarvis / Library)">
       <Alert
         type="info"
         showIcon
         style={{ marginBottom: 16 }}
-        message="Money and policy come from Postgres. Web text is untrusted data."
-        description="Vault is Ben (exact ledger name, never fuse.js). Research is Tom (no model). Query is Grey then Ben on the read-only role. Reconcile is TypeScript differences plus Jarvis narrative. Nothing here posts to Tally or WhatsApp."
+        message="Money and policy come from Postgres. Web text and books are untrusted data."
+        description="Vault is Ben (exact ledger name, never fuse.js). Research is Tom (no model). Query is Grey then Ben on the read-only role. Reconcile is TypeScript differences plus Jarvis narrative. Library (Bookworm) stores a PDF copy plus MiniLM chunks; Phin answers as opinion. Nothing here posts to Tally or WhatsApp."
       />
       {listError ? <Alert type="warning" showIcon style={{ marginBottom: 16 }} message={listError} /> : null}
       <Tabs
@@ -337,6 +381,86 @@ export function GroundingPage({ invoices, listError }: GroundingPageProps) {
           },
           ...(isAdmin
             ? [
+                {
+                  key: 'library',
+                  label: 'Library (Bookworm)',
+                  children: (
+                    <Space direction="vertical" style={{ width: '100%' }} data-testid="library-tab">
+                      <Alert
+                        type="warning"
+                        showIcon
+                        message="Bookworm is a shelf, not a tenth agent."
+                        description="Digital PDF only. Original stays under uploads/library. Answers cite pages plus an optional Tom quote. Never Tally, never WhatsApp."
+                      />
+                      <Upload
+                        accept="application/pdf"
+                        maxCount={1}
+                        showUploadList
+                        beforeUpload={async (file) => {
+                          const form = new FormData();
+                          form.append('file', file);
+                          try {
+                            const res = await fetch(`${API_BASE}/api/library/documents`, {
+                              method: 'POST',
+                              headers: authHeaders(),
+                              body: form,
+                            });
+                            const data = (await res.json()) as { error?: string };
+                            if (!res.ok) {
+                              throw new Error(typeof data.error === 'string' ? data.error : 'Upload failed');
+                            }
+                            message.success('Queued for text-only ingest');
+                            await loadLibrary();
+                          } catch (err) {
+                            message.error(err instanceof Error ? err.message : 'Upload failed');
+                          }
+                          return false;
+                        }}
+                      >
+                        <Button>Upload digital PDF</Button>
+                      </Upload>
+                      <Button onClick={() => void loadLibrary()} loading={libraryBusy}>
+                        Refresh list
+                      </Button>
+                      <Table
+                        size="small"
+                        pagination={false}
+                        loading={libraryBusy}
+                        dataSource={libraryDocs}
+                        rowKey="id"
+                        columns={[
+                          { title: 'Title', dataIndex: 'title', ellipsis: true },
+                          { title: 'Status', dataIndex: 'status', width: 120 },
+                          { title: 'Pages', dataIndex: 'pageCount', width: 80, render: (v: number | null) => v ?? '—' },
+                          { title: 'Chunks', dataIndex: 'chunkCount', width: 80 },
+                        ]}
+                      />
+                      <Form layout="vertical" onFinish={(values) => void runLibraryAsk(values)}>
+                        <Form.Item label="Book (optional)" name="documentId">
+                          <Select
+                            allowClear
+                            placeholder="All ready books"
+                            options={libraryDocs
+                              .filter((row) => row.status === 'ready')
+                              .map((row) => ({ value: row.id, label: row.title }))}
+                          />
+                        </Form.Item>
+                        <Form.Item
+                          extra="Example: according to the book, as the linear curve what should this current stock behave in the future"
+                          label="Ask the library"
+                          name="query"
+                          rules={[{ required: true, message: 'Query is required' }]}
+                        >
+                          <TextArea rows={3} />
+                        </Form.Item>
+                        <Button type="primary" htmlType="submit" loading={libraryAskBusy}>
+                          Ask
+                        </Button>
+                      </Form>
+                      {libraryAsk ? <LibraryCitations result={libraryAsk} /> : null}
+                    </Space>
+                  ),
+                },
                 {
                   key: 'ledgers',
                   label: 'Ledgers',

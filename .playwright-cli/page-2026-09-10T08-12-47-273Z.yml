@@ -1,0 +1,39 @@
+- generic [ref=f2e4]:
+  - banner [ref=f2e5]:
+    - generic [ref=f2e6]:
+      - heading "Gwen Control" [level=4] [ref=f2e7]
+      - generic [ref=f2e8]:
+        - button "bulb Dark" [ref=f2e10] [cursor=pointer]:
+          - img "bulb" [ref=f2e12]
+          - generic [ref=f2e15]: Dark
+        - button "Link Telegram" [ref=f2e17] [cursor=pointer]
+        - button "logout Sign out" [ref=f2e20] [cursor=pointer]:
+          - img "logout" [ref=f2e22]
+          - generic [ref=f2e25]: Sign out
+    - menu [ref=f2e26]:
+      - menuitem [ref=f2e27] [cursor=pointer]:
+        - img "table" [ref=f2e28]
+        - text: Ledger Records
+      - menuitem [ref=f2e31] [cursor=pointer]:
+        - img "camera" [ref=f2e32]
+        - text: Ingest & Trace
+      - menuitem [ref=f2e35] [cursor=pointer]:
+        - img "bar-chart" [ref=f2e36]
+        - text: Analytics
+      - menuitem [ref=f2e39] [cursor=pointer]:
+        - img "edit" [ref=f2e40]
+        - text: Compose
+      - menuitem [ref=f2e43] [cursor=pointer]:
+        - img "comment" [ref=f2e44]
+        - text: Chat
+      - menuitem [ref=f2e49] [cursor=pointer]:
+        - img "database" [ref=f2e50]
+        - text: Grounding
+      - menuitem [disabled]:
+        - generic: More
+  - main [ref=f2e53]:
+    - alert [ref=f2e54]:
+      - img "close-circle" [ref=f2e55]
+      - generic [ref=f2e58]:
+        - generic [ref=f2e59]: Could not load invoice data
+        - generic [ref=f2e60]: Ask Telegram to send a fresh Edit in PWA link. A spoken or WhatsApp 'approve' is never an approval.

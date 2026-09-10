@@ -1,0 +1,39 @@
+- generic [ref=f1e4]:
+  - banner [ref=f1e5]:
+    - generic [ref=f1e6]:
+      - heading "Gwen Control" [level=4] [ref=f1e7]
+      - generic [ref=f1e8]:
+        - button "bulb Dark" [ref=f1e10] [cursor=pointer]:
+          - img "bulb" [ref=f1e12]
+          - generic [ref=f1e15]: Dark
+        - button "Link Telegram" [ref=f1e17] [cursor=pointer]
+        - button "logout Sign out" [ref=f1e20] [cursor=pointer]:
+          - img "logout" [ref=f1e22]
+          - generic [ref=f1e25]: Sign out
+    - menu [ref=f1e26]:
+      - menuitem [ref=f1e27] [cursor=pointer]:
+        - img "table" [ref=f1e28]
+        - text: Ledger Records
+      - menuitem [ref=f1e31] [cursor=pointer]:
+        - img "camera" [ref=f1e32]
+        - text: Ingest & Trace
+      - menuitem [ref=f1e35] [cursor=pointer]:
+        - img "bar-chart" [ref=f1e36]
+        - text: Analytics
+      - menuitem [ref=f1e39] [cursor=pointer]:
+        - img "edit" [ref=f1e40]
+        - text: Compose
+      - menuitem [ref=f1e43] [cursor=pointer]:
+        - img "comment" [ref=f1e44]
+        - text: Chat
+      - menuitem [ref=f1e49] [cursor=pointer]:
+        - img "database" [ref=f1e50]
+        - text: Grounding
+      - menuitem [disabled]:
+        - generic: More
+  - main [ref=f1e53]:
+    - alert [ref=f1e54]:
+      - img "exclamation-circle" [ref=f1e55]
+      - generic [ref=f1e58]:
+        - generic [ref=f1e59]: Admin only
+        - generic [ref=f1e60]: Policies, Training Review, and Gates are admin surfaces. Fastify still returns 403 if a clerk calls those APIs. Hiding a menu item is not authorization.

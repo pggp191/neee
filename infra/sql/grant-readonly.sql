@@ -31,6 +31,8 @@ REVOKE ALL ON users             FROM gwen_readonly;  -- password_hash
 REVOKE ALL ON outbox_events     FROM gwen_readonly;  -- message bodies in flight
 REVOKE ALL ON intent_embeddings FROM gwen_readonly;  -- off the W11 allowlist
 REVOKE ALL ON ledger_embeddings FROM gwen_readonly;  -- off the W11 allowlist
+REVOKE ALL ON library_documents  FROM gwen_readonly;  -- W17 book corpus; not Grey
+REVOKE ALL ON library_chunks    FROM gwen_readonly;  -- W17 embeddings; not Grey
 
 COMMIT;
 
@@ -42,7 +44,8 @@ COMMIT;
 --
 -- The boot pre-flight should assert BOTH directions:
 --   readable      = every table on the W11 allowlist
---   NOT readable  = users, outbox_events, intent_embeddings, ledger_embeddings
+--   NOT readable  = users, outbox_events, intent_embeddings, ledger_embeddings,
+--                    library_documents, library_chunks
 --
 -- Expect exactly the eight allowlisted tables and nothing else:
 --

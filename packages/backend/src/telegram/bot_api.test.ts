@@ -7,6 +7,8 @@ import {
   redactCustomerPhones,
   formatTelegramFetchCause,
 } from './bot_api.js';
+import { formatInr } from '@gwen/shared';
+import { readFileSync } from 'node:fs';
 
 describe('inspectTelegramDispatchConfig', () => {
   it('refuses .env.example placeholders without calling Telegram', () => {
@@ -94,5 +96,13 @@ describe('outbox dead-letter Telegram text', () => {
     assert.match(text, new RegExp(eventId));
     assert.equal(text.includes('919876543210'), false);
     assert.equal(redactCustomerPhones('+919876543210 called'), '[redacted] called');
+  });
+});
+
+describe('Telegram invoice card INR', () => {
+  it('formats totals with Indian grouping via formatInr, not toFixed', () => {
+    assert.match(formatInr(123456.78), /1,23,456\.78/);
+    const src = readFileSync(new URL('./card_templates.ts', import.meta.url), 'utf8');
+    assert.match(src, /formatInr\(params\.totalAmount\)/);
   });
 });

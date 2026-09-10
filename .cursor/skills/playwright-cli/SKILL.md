@@ -41,8 +41,8 @@ running terminal before opening.
 | `RecordTable` | pending vs approved tags, admin Sync Batch visible, clerk cannot export |
 | `RecordEditPage` | image \| form split, save triggers recompute, expired JWT dead-end |
 | `CompositionPage` | numbers were supplied, not typed as invented totals |
-| `GroundingPage` | Vault / Research / admin Ledgers tabs; Grey and Reconcile hidden for clerks; no Tally send |
-| `ChatPage` | submit a vault-style question; clerk Grey/Jarvis stays 403 from Fastify |
+| `GroundingPage` | Vault / Research / admin Ledgers + admin Library (Bookworm) tabs; Grey, Reconcile, and Library hidden for clerks; no Tally send |
+| `ChatPage` | submit a vault-style question; clerk Grey/Jarvis/Library stays 403 from Fastify; admin library answers render citations |
 | `PoliciesPage` | admin table + upsert; clerk menu hidden; API still 403 |
 | layout / CSS | desktop **and** a `--mobile` (or `--device`) pass |
 

@@ -1,6 +1,9 @@
 import { Redis } from 'ioredis';
 import { Queue, Worker, type Job } from 'bullmq';
 import { env } from '../config/env.js';
+import { queueDepthFromCounts } from '../boot/preflight_rules.js';
+import { getAffinitySnapshot, gpuSlotsForTier } from './affinity.js';
+import { recordQueueSample } from './metrics_ring.js';
 import {
   GWEN_P1_QUEUE,
   GWEN_P2_QUEUE,
@@ -10,6 +13,9 @@ import {
   queueLaneForJob,
   type GwenJobName,
 } from './lanes.js';
+
+export { gpuSlotsForTier, requiredModelForJob, withModelAffinity, getAffinitySnapshot } from './affinity.js';
+export type { AffinityLane, AffinitySnapshot } from './affinity.js';
 
 export {
   GWEN_P1_QUEUE,
@@ -92,7 +98,31 @@ export function startGwenQueueWorkers(
   const run = async (job: Job) => {
     const handler = handlers[job.name as GwenJobName];
     if (!handler) throw new Error(`Unknown Gwen job: ${job.name}`);
-    await handler(job);
+    const started = Date.now();
+    try {
+      await handler(job);
+    } finally {
+      try {
+        const name = job.name as GwenJobName;
+        const lane = queueLaneForJob(name);
+        const snap = getAffinitySnapshot();
+        const [p1, p2] = await Promise.all([
+          gwenP1Queue.getJobCounts().catch(() => ({})),
+          gwenP2Queue.getJobCounts().catch(() => ({})),
+        ]);
+        recordQueueSample({
+          atMs: Date.now(),
+          lane,
+          durationMs: Date.now() - started,
+          p1Depth: queueDepthFromCounts(p1),
+          p2Depth: queueDepthFromCounts(p2),
+          swaps: snap.swaps,
+          jobs: snap.jobs,
+        });
+      } catch {
+        /* metrics must never fail a job */
+      }
+    }
   };
 
   return {
@@ -102,7 +132,7 @@ export function startGwenQueueWorkers(
     }),
     p2: new Worker(GWEN_P2_QUEUE, run, {
       connection: redisConnection.duplicate(),
-      concurrency: P2_WORKER_CONCURRENCY,
+      concurrency: gpuSlotsForTier(env.MODEL_TIER, env.OLLAMA_MAX_LOADED_MODELS),
     }),
   };
 }

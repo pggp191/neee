@@ -1,0 +1,24 @@
+# Example Cloudflare Tunnel ingress. Copy to the cloudflared config dir and
+# fill YOUR_*. Do not add a catch-all to Fastify - that publishes export-tally.
+#
+# Public:
+#   YOUR_DOMAIN/webhooks/telegram  -> Fastify webhook only
+#   YOUR_PWA_DOMAIN                -> PWA preview (:4173)
+#
+# Never publish:
+#   127.0.0.1:11434  Ollama
+#   127.0.0.1:9000   Tally Prime
+#   127.0.0.1:5432   Postgres
+#   127.0.0.1:6379   Redis
+#   Drizzle Studio
+
+tunnel: YOUR_TUNNEL_ID
+credentials-file: C:\Users\YOUR_USER\.cloudflared\YOUR_TUNNEL_ID.json
+
+ingress:
+  - hostname: YOUR_DOMAIN
+    path: /webhooks/telegram
+    service: http://127.0.0.1:3000
+  - hostname: YOUR_PWA_DOMAIN
+    service: http://127.0.0.1:4173
+  - service: http_status:404

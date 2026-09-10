@@ -1,0 +1,60 @@
+- generic [ref=f7e4]:
+  - banner [ref=f7e5]:
+    - generic [ref=f7e6]:
+      - heading "Gwen Control" [level=4] [ref=f7e7]
+      - generic [ref=f7e8]:
+        - button "bulb Dark" [ref=f7e10] [cursor=pointer]:
+          - img "bulb" [ref=f7e12]
+          - generic [ref=f7e15]: Dark
+        - button "Link Telegram" [ref=f7e17] [cursor=pointer]
+        - button "logout Sign out" [ref=f7e20] [cursor=pointer]:
+          - img "logout" [ref=f7e22]
+          - generic [ref=f7e25]: Sign out
+    - menu [ref=f7e26]:
+      - menuitem [ref=f7e27] [cursor=pointer]:
+        - img "table" [ref=f7e28]
+        - text: Ledger Records
+      - text: Ingest & Trace Analytics Compose Chat Grounding
+      - menuitem [ref=f7e31] [cursor=pointer]:
+        - generic [ref=f7e32]:
+          - img "more" [ref=f7e33]
+          - text: More
+  - main [ref=f7e36]:
+    - generic [ref=f7e37]:
+      - heading "Ingest & live pipeline trace" [level=4] [ref=f7e39]
+      - generic [ref=f7e41]:
+        - text: Polls
+        - code [ref=f7e43]: GET /api/ingest/jobs/:jobId
+        - text: . Clerks only see their own jobs (Fastify 403 otherwise). Traces survive a refresh in this tab via sessionStorage. Approve still does not export to Tally.
+      - generic "Ingest lane legend" [ref=f7e45]:
+        - generic [ref=f7e46]: PDF_TEXT — born-digital PDF · cpu
+        - generic [ref=f7e48]: PDF_SCAN — raster PDF · Stark
+        - generic [ref=f7e50]: XLSX — exceljs · not Grey
+        - generic [ref=f7e52]: CSV — csv-parse
+        - generic [ref=f7e54]: VISION — image · Stark
+      - alert [ref=f7e57]:
+        - img "info-circle" [ref=f7e58]
+        - generic [ref=f7e61]:
+          - generic [ref=f7e62]: Server gates, not browser gates
+          - generic [ref=f7e63]: Page count (PDF_MAX_PAGES, default 20) and MIME are enforced after upload. A 30-page annex is a Telegram escalation, not a silent drop. This page never runs OCR or GST math.
+      - generic [ref=f7e68]:
+        - heading "Upload document" [level=4] [ref=f7e69]
+        - text: Camera photos, multi-page PDFs, xlsx, csv, and several images at once. The original file is stored; Fastify picks CPU vs vision from magic bytes, not the file extension. Each file is one W1 job — a PDF is not split in the browser. Do not downscale a photo here.
+        - button "Drop images, PDF, xlsx, or csv, or press Enter to browse" [ref=f7e70]:
+          - generic [ref=f7e72]:
+            - img "upload" [ref=f7e74]
+            - generic [ref=f7e77]: Drop images, PDF, xlsx, or csv here
+        - generic [ref=f7e80]:
+          - generic [ref=f7e81]: Camera
+          - switch "Back Front" [checked] [ref=f7e83] [cursor=pointer]:
+            - generic [ref=f7e85]:
+              - generic: Back
+              - generic: Front
+        - generic [ref=f7e86]:
+          - button "camera Open camera" [ref=f7e88] [cursor=pointer]:
+            - img "camera" [ref=f7e90]
+            - generic [ref=f7e93]: Open camera
+          - button "upload Browse or drop images, PDF, xlsx, or csv" [ref=f7e95] [cursor=pointer]:
+            - img "upload" [ref=f7e97]
+            - generic [ref=f7e100]: Browse or drop images, PDF, xlsx, or csv
+          - button "Android capture picker (back)" [ref=f7e102] [cursor=pointer]

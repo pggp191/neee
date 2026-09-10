@@ -428,3 +428,52 @@ export const voucherSequences = pgTable(
     fyPrefixUq: uniqueIndex('voucher_sequences_fy_prefix_uq').on(table.financialYear, table.prefix),
   }),
 );
+
+export const libraryDocuments = pgTable(
+  'library_documents',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    title: text('title').notNull(),
+    originalPath: text('original_path').notNull(),
+    sha256: text('sha256').notNull(),
+    mime: text('mime').notNull(),
+    pageCount: integer('page_count'),
+    chunkCount: integer('chunk_count').default(0).notNull(),
+    status: text('status').default('queued').notNull(),
+    learningCard: jsonb('learning_card').$type<{
+      title: string;
+      pageCount: number;
+      chunkCount: number;
+      headings: string[];
+    }>(),
+    error: text('error'),
+    createdByUserId: uuid('created_by_user_id').references(() => users.id).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => ({
+    statusIdx: index('library_documents_status_idx').on(table.status),
+    createdByIdx: index('library_documents_created_by_idx').on(table.createdByUserId),
+    shaIdx: index('library_documents_sha256_idx').on(table.sha256),
+  }),
+);
+
+export const libraryChunks = pgTable(
+  'library_chunks',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    documentId: uuid('document_id')
+      .references(() => libraryDocuments.id, { onDelete: 'cascade' })
+      .notNull(),
+    chunkIndex: integer('chunk_index').notNull(),
+    pageStart: integer('page_start').notNull(),
+    pageEnd: integer('page_end').notNull(),
+    text: text('text').notNull(),
+    embedding: vector('embedding', { dimensions: 384 }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => ({
+    docChunkUq: uniqueIndex('library_chunks_doc_idx_uq').on(table.documentId, table.chunkIndex),
+    documentIdx: index('library_chunks_document_idx').on(table.documentId),
+  }),
+);

@@ -16,7 +16,7 @@ Rules:
 - No DDL, DML, comments, semicolons (except an optional trailing one), SET, COPY, or SELECT INTO.
 - No CROSS JOIN and no comma joins (FROM a, b).
 - Tables you may use: ${GREY_READABLE_TABLES.join(', ')}.
-- Never touch users, outbox_events, intent_embeddings, ledger_embeddings.
+- Never touch users, outbox_events, intent_embeddings, ledger_embeddings, library_documents, library_chunks.
 - Include LIMIT ${env.SQL_GUARD_MAX_ROWS} or lower.
 Return ONLY the SQL text.`;
 

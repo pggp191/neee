@@ -22,9 +22,20 @@ export const TelegramApprovalPayloadSchema = z.object({
   photoUrl: z.string().optional(),
 });
 
+/** Pending WhatsApp draft on a Telegram HITL card. Send still cannot carry financial wording. */
+export const WhatsAppHitlCardSchema = z.object({
+  actionId: z.string().uuid(),
+  recipientPhone: z.string().min(1),
+  contactName: z.string().min(1),
+  inboundText: z.string(),
+  draftReply: z.string().min(1),
+  financial: z.boolean(),
+});
+
 export const TelegramAlertPayloadSchema = z.object({
   message: z.string().min(1),
   entityId: z.string().optional(),
+  whatsAppHitl: WhatsAppHitlCardSchema.optional(),
 });
 
 export const WhatsAppReplyPayloadSchema = z.object({
@@ -60,6 +71,7 @@ export const OutboxRecordSchema = z.object({
 export type OutboxEventType = z.infer<typeof OutboxEventTypeSchema>;
 export type OutboxStatus = z.infer<typeof OutboxStatusSchema>;
 export type TelegramApprovalPayload = z.infer<typeof TelegramApprovalPayloadSchema>;
+export type WhatsAppHitlCard = z.infer<typeof WhatsAppHitlCardSchema>;
 export type TelegramAlertPayload = z.infer<typeof TelegramAlertPayloadSchema>;
 export type WhatsAppReplyPayload = z.infer<typeof WhatsAppReplyPayloadSchema>;
 export type OutboxEventPayload = z.infer<typeof OutboxEventPayloadSchema>;

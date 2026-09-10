@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import {
   ContactPolicyDeleteParamsSchema,
@@ -142,5 +143,13 @@ describe('GET /api/policies/stacy-status contract', () => {
     });
     assert.equal(status.state, 'QR_READY');
     assert.equal(status.lastQrAt, '2026-08-28T00:00:00.000Z');
+  });
+});
+
+describe('policy route RBAC', () => {
+  it('binds GET/POST/delete to requireRole admin (clerk is 403)', () => {
+    const src = readFileSync(new URL('./policy_routes.ts', import.meta.url), 'utf8');
+    assert.equal((src.match(/requireRole\('admin'\)/g) ?? []).length >= 3, true);
+    assert.match(src, /return reply\.status\(400\)\.send\(\{ error: blocked \}\)/);
   });
 });

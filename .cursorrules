@@ -36,8 +36,9 @@ FastAPI/Python/SQLite — use `.cursor/skills/` adapters, and if those are silen
 - Grey (`grey_coder.ts`): qwen2.5-coder drafts exactly ONE read-only SELECT. It never executes.
   `sql_guard/` validates deterministically, then Ben runs it on the `gwen_readonly` role.
   HTTP: `POST /api/query` (admin).
-- Phin (`phin_writer.ts`): structural writer, editor & style linter.
+- Phin (`phin_writer.ts`): structural writer, editor & style linter. W17 library compose is cited opinion from wraps, never a vault fact.
 - Ferb (`ferb_lang.ts`): Hindi (Devanagari) & Hinglish (Latin) specialist.
+- Tools: `voice_whisper.ts` (whisper.cpp, CPU), `weak_ai/` cascade, W17 library (Bookworm shelf: original PDF + MiniLM chunks, **not** a 10th agent).
 - Tools: `voice_whisper.ts` (whisper.cpp binary via child_process, CPU, NO Python) and
   `all-MiniLM-L6-v2` ONNX on CPU for all embeddings (384-dim). Neither is an agent and neither routes.
 - `weak_ai/` (File 12) is a CPU cascade in FRONT of the agents: regex → MiniLM → pgvector k-NN →
@@ -168,7 +169,7 @@ FastAPI/Python/SQLite — use `.cursor/skills/` adapters, and if those are silen
   FFMPEG_TIMEOUT_MS; PID set + Windows taskkill /T /F on hang or shutdown. CPU only — not CUDA.
   A hung or corrupt OGG alerts Telegram; the binary must not survive PM2 restart.
 - Grey's CPU budget is gwen_readonly statement_timeout = 5s plus SQL_GUARD_MAX_ROWS. Reject
-  CROSS JOIN / comma joins. intent_embeddings and ledger_embeddings are off the W11 allowlist.
+  CROSS JOIN / comma joins. intent_embeddings, ledger_embeddings, library_documents, and library_chunks are off the W11 allowlist.
 - W14 k-NN is LIMIT 2 with SET LOCAL statement_timeout (WEAK_AI_KNN_TIMEOUT_MS). The admin pool
   does not inherit the readonly role timeout.
 - pnpm-workspace.yaml is packages/* only. Never add skills/ vendor clones. Indexer excludes

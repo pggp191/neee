@@ -1,0 +1,76 @@
+- generic [ref=f6e4]:
+  - banner [ref=f6e5]:
+    - generic [ref=f6e6]:
+      - heading "Gwen Control" [level=4] [ref=f6e7]
+      - generic [ref=f6e8]:
+        - button "bulb Dark" [ref=f6e10] [cursor=pointer]:
+          - img "bulb" [ref=f6e12]
+          - generic [ref=f6e15]: Dark
+        - button "Link Telegram" [ref=f6e17] [cursor=pointer]
+        - button "logout Sign out" [ref=f6e20] [cursor=pointer]:
+          - img "logout" [ref=f6e22]
+          - generic [ref=f6e25]: Sign out
+    - menu [ref=f6e26]:
+      - menuitem [ref=f6e27] [cursor=pointer]:
+        - img "table" [ref=f6e28]
+        - text: Ledger Records
+      - menuitem [ref=f6e31] [cursor=pointer]:
+        - img "camera" [ref=f6e32]
+        - text: Ingest & Trace
+      - menuitem [ref=f6e35] [cursor=pointer]:
+        - img "bar-chart" [ref=f6e36]
+        - text: Analytics
+      - menuitem [ref=f6e39] [cursor=pointer]:
+        - img "edit" [ref=f6e40]
+        - text: Compose
+      - menuitem [ref=f6e43] [cursor=pointer]:
+        - img "comment" [ref=f6e44]
+        - text: Chat
+      - menuitem [ref=f6e49] [cursor=pointer]:
+        - img "database" [ref=f6e50]
+        - text: Grounding
+      - menuitem [disabled]:
+        - generic: More
+  - main [ref=f6e53]:
+    - alert [ref=f6e54]:
+      - img "exclamation-circle" [ref=f6e55]
+      - generic [ref=f6e58]: Could not load invoices
+    - generic [ref=f6e61]:
+      - generic [ref=f6e63]:
+        - generic:
+          - generic:
+            - generic:
+              - generic:
+                - table:
+                  - rowgroup:
+                    - row "Vendor Date Total Amount Confidence Lane Tax Status Action":
+                      - columnheader "Vendor"
+                      - columnheader "Date"
+                      - columnheader "Total Amount"
+                      - columnheader "Confidence"
+                      - columnheader "Lane"
+                      - columnheader "Tax"
+                      - columnheader "Status"
+                      - columnheader "Action"
+                  - rowgroup:
+                    - row "No data No staged invoices yet. Open Ingest & Trace to upload a photo, PDF, xlsx, or csv.":
+                      - cell "No data No staged invoices yet. Open Ingest & Trace to upload a photo, PDF, xlsx, or csv.":
+                        - generic:
+                          - generic:
+                            - generic:
+                              - img "No data"
+                            - generic: No staged invoices yet. Open Ingest & Trace to upload a photo, PDF, xlsx, or csv.
+      - list [ref=f6e72]:
+        - listitem [ref=f6e73]: 0–0 of 0 invoices
+        - listitem "Previous Page" [ref=f6e74]:
+          - button [disabled] [ref=f6e75]:
+            - img "left" [ref=f6e76]
+        - listitem "1" [ref=f6e79] [cursor=pointer]
+        - listitem "Next Page" [ref=f6e81]:
+          - button [disabled] [ref=f6e82]:
+            - img "right" [ref=f6e83]
+        - listitem [ref=f6e86]:
+          - generic "Page Size" [ref=f6e87] [cursor=pointer]:
+            - generic [ref=f6e89]:
+              - combobox "Page Size" [ref=f6e91]
+              - generic "8 / page" [ref=f6e92]

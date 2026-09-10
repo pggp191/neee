@@ -1,0 +1,102 @@
+- generic [ref=e1]:
+  - generic [ref=e41]:
+    - banner [ref=e42]:
+      - generic [ref=e43]:
+        - heading "Gwen Control" [level=4] [ref=e44]
+        - generic [ref=e45]:
+          - button "bulb Dark" [ref=e47] [cursor=pointer]:
+            - img "bulb" [ref=e49]
+            - generic [ref=e52]: Dark
+          - button "check-circle Telegram 8844300287" [ref=e54] [cursor=pointer]:
+            - img "check-circle" [ref=e56]
+            - generic [ref=e60]: Telegram 8844300287
+          - button "logout Sign out" [ref=e62] [cursor=pointer]:
+            - img "logout" [ref=e64]
+            - generic [ref=e67]: Sign out
+      - menu [ref=e68]:
+        - menuitem [ref=e69] [cursor=pointer]:
+          - img "table" [ref=e70]
+          - text: Ledger Records
+        - menuitem [ref=e73] [cursor=pointer]:
+          - img "camera" [ref=e74]
+          - text: Ingest & Trace
+        - menuitem [ref=e77] [cursor=pointer]:
+          - img "bar-chart" [ref=e78]
+          - text: Analytics
+        - menuitem [ref=e81] [cursor=pointer]:
+          - img "edit" [ref=e82]
+          - text: Compose
+        - menuitem [ref=e85] [cursor=pointer]:
+          - img "comment" [ref=e86]
+          - text: Chat
+        - menuitem [ref=e91] [cursor=pointer]:
+          - img "database" [ref=e92]
+          - text: Grounding
+        - menuitem [ref=e95] [cursor=pointer]:
+          - img "contacts" [ref=e96]
+          - text: Policies
+        - menuitem [ref=e99] [cursor=pointer]:
+          - img "audit" [ref=e100]
+          - text: Training
+        - menuitem [ref=e103] [cursor=pointer]:
+          - img "safety-certificate" [ref=e104]
+          - text: Gates
+        - menuitem [disabled]:
+          - generic: More
+    - main [ref=e107]:
+      - generic [ref=e108]:
+        - generic [ref=e109]: Grounding (Ben / Tom / Grey / Jarvis / Library)
+        - generic [ref=e112]:
+          - alert [ref=e113]:
+            - img "info-circle" [ref=e114]
+            - generic [ref=e117]:
+              - generic [ref=e118]: Money and policy come from Postgres. Web text and books are untrusted data.
+              - generic [ref=e119]: Vault is Ben (exact ledger name, never fuse.js). Research is Tom (no model). Query is Grey then Ben on the read-only role. Reconcile is TypeScript differences plus Jarvis narrative. Library (Bookworm) stores a PDF copy plus MiniLM chunks; Phin answers as opinion. Nothing here posts to Tally or WhatsApp.
+          - generic [ref=e120]:
+            - tablist [ref=e121]:
+              - generic [ref=e123]:
+                - tab "Vault (W7)" [ref=e125] [cursor=pointer]
+                - tab "Research (W9)" [ref=e127] [cursor=pointer]
+                - tab "Library (Bookworm)" [selected] [ref=e129] [cursor=pointer]
+                - tab "Ledgers" [ref=e131] [cursor=pointer]
+                - tab "Grey query (W11)" [ref=e133] [cursor=pointer]
+                - tab "Reconcile (Jarvis)" [ref=e135] [cursor=pointer]
+            - generic [ref=e137]:
+              - text: "* *"
+              - tabpanel "Library (Bookworm)" [ref=e183]:
+                - generic [ref=e184]:
+                  - alert [ref=e186]:
+                    - img "exclamation-circle" [ref=e187]
+                    - generic [ref=e190]:
+                      - generic [ref=e191]: Bookworm is a shelf, not a tenth agent.
+                      - generic [ref=e192]: Digital PDF only. Original stays under uploads/library. Answers cite pages plus an optional Tom quote. Never Tally, never WhatsApp.
+                  - button "Upload digital PDF" [ref=e197] [cursor=pointer]
+                  - button "Refresh list" [ref=e200] [cursor=pointer]
+                  - table [ref=e209]:
+                    - rowgroup [ref=e215]:
+                      - row [ref=e216]:
+                        - columnheader "Title" [ref=e217]
+                        - columnheader "Status" [ref=e218]
+                        - columnheader "Pages" [ref=e219]
+                        - columnheader "Chunks" [ref=e220]
+                    - rowgroup [ref=e221]:
+                      - row [ref=e222]:
+                        - cell "No data No data" [ref=e223]:
+                          - generic [ref=e224]:
+                            - img "No data" [ref=e226]
+                            - generic [ref=e232]: No data
+                  - generic [ref=e234]:
+                    - generic [ref=e236]:
+                      - generic "Book (optional)" [ref=e238]
+                      - generic [ref=e244] [cursor=pointer]:
+                        - combobox "Book (optional)" [ref=e246]
+                        - generic: All ready books
+                    - generic [ref=e248]:
+                      - generic "Ask the library" [ref=e250]: "* Ask the library"
+                      - generic [ref=e251]:
+                        - textbox "* Ask the library" [ref=e254]: According to the book, as the linear curve what should this current stock behave in the future
+                        - generic [ref=e255]: "Example: according to the book, as the linear curve what should this current stock behave in the future"
+                    - button "Ask" [active] [ref=e257] [cursor=pointer]
+  - generic [ref=e260]:
+    - img "close-circle" [ref=e261]
+    - generic [ref=e264]: "`local_files_only=true` or `env.allowRemoteModels=false` and file was not found locally at \"./infra/bin/onnx/Xenova/all-MiniLM-L6-v2/tokenizer.json\"."

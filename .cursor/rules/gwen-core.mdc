@@ -24,7 +24,7 @@ Gwen (router) · Stark (vision) · Ben (vault/math/export) · Stacy (WhatsApp) �
 Jarvis (reconciliation, read-only) · Tom (web, **no model**) · Grey (drafts one SELECT,
 **never executes**) · Phin (writing) · Ferb (Hindi/Hinglish).
 Tools: `voice_whisper.ts` (whisper.cpp, CPU), `weak_ai/` cascade + `all-MiniLM-L6-v2` ONNX
-(the **only** embedding model: 384-dim, CPU, 0 VRAM).
+(the **only** embedding model: 384-dim, CPU, 0 VRAM), W17 library (Bookworm shelf, not a 10th agent).
 
 Gwen delegates one at a time; control returns to Gwen between hops; **3 hops max** per turn.
 Specialists never call each other. Never a tenth agent, never a rename.
@@ -56,7 +56,8 @@ if (Math.abs(computed.grandTotal - extracted.totalAmount.value) > 0.50) {
 - Grey drafts; `sql_guard/` validates; Ben executes on `gwen_readonly` in a transaction that
   always rolls back. No DDL, no DML, no migrations, no generated Python. Reject, never sanitise.
   `statement_timeout = 5s` is the CPU budget (cartesian joins included). Reject `CROSS JOIN` /
-  comma joins. Grey cannot `SELECT` `intent_embeddings` or `ledger_embeddings`.
+  comma joins. Grey cannot `SELECT` `intent_embeddings`, `ledger_embeddings`,
+  `library_documents`, or `library_chunks`.
 - A voice note is never an approval; a spoken figure is never a voucher. ffmpeg/whisper:
   `execFile` argv, never `detached`, timeouts, PID set, tree-kill on hang/shutdown (`File 10.md` §5).
 - Do not hold a P1/WhatsApp reply for W1 OCR. Burst stubs (`InboundBurstSchema`); W1 completes
@@ -69,7 +70,7 @@ if (Math.abs(computed.grandTotal - extracted.totalAmount.value) > 0.50) {
   reads; clerks only `INVOICE_STATUS` of own rows). `POST /api/research` is W9 (Tom wrap).
   `POST /api/query` is W11 (Grey then Ben readonly, admin). `POST /api/chat` is W5
   (admin|clerk; Grey/Jarvis hops admin-only; compound cap 3 hops). `GET /api/observability/traces`,
-  `GET /api/observability/traces/:traceId`, and `GET /api/observability/stats` are admin. `POST /api/reconcile` is File 10
+  `GET /api/observability/traces/:traceId`, `GET /api/observability/stats`, and `GET /api/observability/metrics` are admin. `POST /api/reconcile` is File 10
   Jarvis (admin, read-only) and is not the W1 ₹0.50 HITL gate. `POST /api/invoices/:id/reject`
   is admin + invoice scope; pending + `updated_at` lock; no Tally. `GET`/`POST /api/policies`
   and `POST /api/policies/:id/delete` are admin W3 allowlist (not WhatsApp send, not W13).

@@ -105,6 +105,16 @@ describe('PDF lane decision (page cap + text floor)', () => {
     assert.equal(decision.kind, 'pdf_scan');
   });
 
+  it('keeps the W17 text-only walk free of embedded-image pulls', () => {
+    const src = readFileSync(fileURLToPath(new URL('./pdf_text.ts', import.meta.url)), 'utf8');
+    const start = src.indexOf('export async function extractPdfTextPages');
+    assert.ok(start >= 0);
+    const comment = src.slice(Math.max(0, start - 280), start);
+    assert.match(comment, /Never pulls embedded images/);
+    const body = src.slice(start, src.indexOf('async function pageTextLayer'));
+    assert.equal(body.includes('largestEmbeddedImage'), false);
+  });
+
   it('routes pages over the char floor to PDF_TEXT', () => {
     const decision = decidePdfLane(
       {

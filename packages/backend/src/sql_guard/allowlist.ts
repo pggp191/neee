@@ -18,6 +18,8 @@ export const GREY_FORBIDDEN_TABLES = [
   'outbox_events',
   'intent_embeddings',
   'ledger_embeddings',
+  'library_documents',
+  'library_chunks',
   'visual_exemplars',
 ] as const;
 

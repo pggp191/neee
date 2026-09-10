@@ -29,6 +29,15 @@ export function missingInvariantTokens(input: string, output: string): string[] 
 }
 
 /**
+ * W17 Phin Pass 2: every numeral / ₹ in the answer must already appear in
+ * retrieved book excerpts ∪ Tom wrap. Do not invert Ferb's check onto a
+ * whole textbook (that would force thousands of source numbers into the reply).
+ */
+export function inventedInvariantTokens(source: string, output: string): string[] {
+  return extractInvariantTokens(output).filter((token) => !source.includes(token));
+}
+
+/**
  * After one Ferb retry, every Ben token must still appear. Append any survivors
  * rather than returning a template that dropped an invoice number or GSTIN.
  */
